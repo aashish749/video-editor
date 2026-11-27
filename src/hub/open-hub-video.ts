@@ -187,14 +187,6 @@ export async function openHubVideo({
 
 	onStatus("Creating project...");
 	const projectId = await editor.project.createNewProject({ name: video.projectName });
-	await editor.project.updateSettings({
-		settings: {
-			canvasSize: HUB_CANVAS,
-			canvasSizeMode: "preset",
-		},
-		pushHistory: false,
-	});
-
 	const assets = await importClips({
 		editor,
 		projectId,
@@ -223,6 +215,15 @@ export async function openHubVideo({
 		});
 		startTime = addMediaTime({ a: startTime, b: duration });
 	}
+
+	// Set 9:16 AFTER placing clips: OpenCut resizes the canvas to the first clip it gets.
+	await editor.project.updateSettings({
+		settings: {
+			canvasSize: HUB_CANVAS,
+			canvasSizeMode: "preset",
+		},
+		pushHistory: false,
+	});
 
 	await editor.project.saveCurrentProject();
 	writeProjectMap({ ...readProjectMap(), [video.key]: { projectId } });
