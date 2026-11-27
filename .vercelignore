@@ -1,0 +1,4 @@
+public/test-clips
+*.mp4
+.next
+node_modules
