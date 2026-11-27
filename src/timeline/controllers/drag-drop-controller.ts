@@ -387,7 +387,10 @@ export class DragDropController {
 		const element = buildTextElement({
 			raw: {
 				name: dragData.name ?? "",
-				params: { content: dragData.content ?? "" },
+				params: {
+					content: dragData.content ?? "",
+					...(dragData.params as Record<string, string | number | boolean>),
+				},
 			},
 			startTime: target.xPosition,
 		});

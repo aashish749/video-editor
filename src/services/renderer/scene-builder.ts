@@ -12,6 +12,7 @@ import { EffectLayerNode } from "./nodes/effect-layer-node";
 import type { AnyBaseNode } from "./nodes/base-node";
 import type { TBackground, TCanvasSize } from "@/project/types";
 import { DEFAULT_BACKGROUND_BLUR_INTENSITY } from "@/background/blur";
+import { computeTrackTransitions } from "@/transitions";
 import {
 	buildTransformFromParams,
 	readBlendModeFromParams,
@@ -45,6 +46,7 @@ function buildTrackNodes({
 
 	for (const track of tracks) {
 		const elements = getVisibleSortedElements({ track });
+		const transitions = computeTrackTransitions(elements);
 
 		for (const element of elements) {
 			if (element.type === "effect") {
@@ -82,6 +84,7 @@ function buildTrackNodes({
 							blendMode: readBlendModeFromParams({ params: element.params }),
 							effects: element.effects ?? [],
 							masks: element.masks ?? [],
+							...transitions.get(element.id),
 						}),
 					);
 				}
@@ -99,6 +102,7 @@ function buildTrackNodes({
 							blendMode: readBlendModeFromParams({ params: element.params }),
 							effects: element.effects ?? [],
 							masks: element.masks ?? [],
+							...transitions.get(element.id),
 							...(isPreview && {
 								maxSourceSize: PREVIEW_MAX_IMAGE_SIZE,
 							}),

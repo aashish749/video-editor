@@ -1,3 +1,4 @@
+import type { ClipTransition } from "@/transitions";
 import type { ElementAnimations } from "@/animation/types";
 import type { Effect } from "@/effects/types";
 import type { Mask } from "@/masks/types";
@@ -112,6 +113,8 @@ interface BaseTimelineElement {
 	sourceDuration?: MediaTime;
 	animations?: ElementAnimations;
 	params: ParamValues;
+	/** Organic Hub: transition at the cut before this clip (video/image only) */
+	transitionIn?: ClipTransition;
 }
 
 export interface VideoElement extends BaseTimelineElement {

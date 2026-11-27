@@ -15,6 +15,8 @@ export interface MediaDragData extends BaseDragData {
 export interface TextDragData extends BaseDragData {
 	type: "text";
 	content: string;
+	/** Organic Hub: preset params (e.g. TikTok caption) */
+	params?: Partial<ParamValues>;
 }
 
 export interface StickerDragData extends BaseDragData {

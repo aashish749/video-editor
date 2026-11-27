@@ -155,6 +155,7 @@ export class SplitElementsCommand extends Command {
 							name: `${element.name} (right)`,
 							animations: rightAnimations,
 							...(retimeRef !== undefined ? { retime: retimeRef } : {}),
+							transitionIn: undefined,
 						},
 					];
 				} else {
@@ -181,6 +182,7 @@ export class SplitElementsCommand extends Command {
 							name: `${element.name} (right)`,
 							animations: rightAnimations,
 							...(retimeRef !== undefined ? { retime: retimeRef } : {}),
+							transitionIn: undefined,
 						},
 					];
 				}

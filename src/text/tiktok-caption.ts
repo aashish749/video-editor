@@ -1,0 +1,141 @@
+// Organic Hub: CapCut/TikTok caption look.
+// White bold sans (Montserrat 700), thin black outline, no box, centred,
+// max 2 lines, block centred ~23% from the top, never wider than the frame.
+import { loadFullFont } from "@/fonts/google-fonts";
+import type { ParamValues } from "@/params";
+import { FONT_SIZE_SCALE_REFERENCE } from "@/text/typography";
+
+export const TIKTOK_CAPTION = {
+	fontFamily: "Montserrat",
+	fontWeight: "bold" as const,
+	color: "#ffffff",
+	strokeColor: "#000000",
+	/** outline width as % of font size (half of it shows outside the letters) */
+	strokeWidthPercent: 12,
+	lineHeight: 1.15,
+	/** vertical centre of the caption block, as a fraction of the frame height */
+	centerYRatio: 0.23,
+	/** max text width as a fraction of the frame width */
+	maxWidthRatio: 0.84,
+	maxLines: 2,
+	/** font size in px on a 1080x1920 frame */
+	fontPx1080: 74,
+	minFontPx1080: 38,
+};
+
+let fontReady: Promise<void> | null = null;
+
+/** Load Montserrat (400 + 700) so measuring and drawing use the real font. */
+export function ensureTikTokCaptionFont(): Promise<void> {
+	if (!fontReady) {
+		fontReady = loadFullFont({ family: TIKTOK_CAPTION.fontFamily }).catch(
+			() => undefined,
+		);
+	}
+	return fontReady;
+}
+
+let measureCtx: CanvasRenderingContext2D | null = null;
+function getMeasureContext(): CanvasRenderingContext2D | null {
+	if (typeof document === "undefined") return null;
+	if (!measureCtx) {
+		measureCtx = document.createElement("canvas").getContext("2d");
+	}
+	return measureCtx;
+}
+
+function wrapWords({
+	ctx,
+	words,
+	maxWidth,
+}: {
+	ctx: CanvasRenderingContext2D;
+	words: string[];
+	maxWidth: number;
+}): { lines: string[]; widest: number } {
+	const lines: string[] = [];
+	let current = "";
+	for (const word of words) {
+		const candidate = current ? `${current} ${word}` : word;
+		if (!current || ctx.measureText(candidate).width <= maxWidth) {
+			current = candidate;
+		} else {
+			lines.push(current);
+			current = word;
+		}
+	}
+	if (current) lines.push(current);
+	const widest = Math.max(0, ...lines.map((l) => ctx.measureText(l).width));
+	return { lines, widest };
+}
+
+/**
+ * Returns text element params for a TikTok-style caption: wrapped to max 2 lines
+ * (font shrinks until it fits), placed ~23% from the top, centred.
+ */
+export function buildTikTokCaptionParams({
+	text,
+	canvasSize,
+}: {
+	text: string;
+	canvasSize: { width: number; height: number };
+}): ParamValues {
+	const { width, height } = canvasSize;
+	// scale relative to a 1080x1920 frame, limited by whichever side is tighter
+	const frameScale = Math.min(width / 1080, height / 1920);
+	const maxWidth = width * TIKTOK_CAPTION.maxWidthRatio;
+	const words = text.replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+
+	let fontPx = TIKTOK_CAPTION.fontPx1080 * frameScale;
+	const minFontPx = TIKTOK_CAPTION.minFontPx1080 * frameScale;
+	let lines = words.length ? [words.join(" ")] : [""];
+
+	const ctx = getMeasureContext();
+	if (ctx && words.length) {
+		for (;;) {
+			ctx.font = `normal bold ${fontPx}px "${TIKTOK_CAPTION.fontFamily}", sans-serif`;
+			const wrapped = wrapWords({ ctx, words, maxWidth });
+			lines = wrapped.lines;
+			const fits =
+				wrapped.lines.length <= TIKTOK_CAPTION.maxLines &&
+				wrapped.widest <= maxWidth;
+			if (fits || fontPx <= minFontPx) {
+				// Too long even at the smallest size: keep max 2 lines by squeezing
+				// the rest of the words onto the last line, then shrink to fit width.
+				if (!fits && lines.length > TIKTOK_CAPTION.maxLines) {
+					const head = lines.slice(0, TIKTOK_CAPTION.maxLines - 1);
+					const tail = lines.slice(TIKTOK_CAPTION.maxLines - 1).join(" ");
+					lines = [...head, tail];
+				}
+				const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
+				if (widest > maxWidth) fontPx = (fontPx * maxWidth) / widest;
+				break;
+			}
+			fontPx *= 0.94;
+		}
+	}
+
+	const fontSize = (fontPx * FONT_SIZE_SCALE_REFERENCE) / height;
+	const positionY = height * TIKTOK_CAPTION.centerYRatio - height / 2;
+
+	return {
+		content: lines.join("\n"),
+		fontFamily: TIKTOK_CAPTION.fontFamily,
+		fontWeight: TIKTOK_CAPTION.fontWeight,
+		fontStyle: "normal",
+		fontSize: Math.round(fontSize * 100) / 100,
+		color: TIKTOK_CAPTION.color,
+		textAlign: "center",
+		textDecoration: "none",
+		letterSpacing: 0,
+		lineHeight: TIKTOK_CAPTION.lineHeight,
+		"stroke.width": TIKTOK_CAPTION.strokeWidthPercent,
+		"stroke.color": TIKTOK_CAPTION.strokeColor,
+		"background.enabled": false,
+		"transform.positionX": 0,
+		"transform.positionY": Math.round(positionY),
+		"transform.scaleX": 1,
+		"transform.scaleY": 1,
+		"transform.rotate": 0,
+	};
+}

@@ -18,6 +18,11 @@ const defaultVolume = 0;
 const defaultTextLetterSpacing = 0;
 const defaultTextLineHeight = 1.2;
 
+const defaultTextStroke = {
+	width: 0,
+	color: "#000000",
+};
+
 const defaultTextBackground = {
 	enabled: false,
 	color: "#000000",
@@ -46,6 +51,8 @@ const defaultTextElement: Omit<TextElement, "id"> = {
 		textDecoration: "none",
 		letterSpacing: defaultTextLetterSpacing,
 		lineHeight: defaultTextLineHeight,
+		"stroke.width": defaultTextStroke.width,
+		"stroke.color": defaultTextStroke.color,
 		"background.enabled": defaultTextBackground.enabled,
 		"background.color": defaultTextBackground.color,
 		"background.cornerRadius": defaultTextBackground.cornerRadius,
@@ -80,6 +87,7 @@ export const DEFAULTS = {
 		letterSpacing: defaultTextLetterSpacing,
 		lineHeight: defaultTextLineHeight,
 		background: defaultTextBackground,
+		stroke: defaultTextStroke,
 		element: defaultTextElement,
 	},
 	timeline: {

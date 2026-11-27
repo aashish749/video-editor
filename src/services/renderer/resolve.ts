@@ -20,6 +20,7 @@ import {
 import { resolveColorAtTime, resolveOpacityAtTime } from "@/animation/values";
 import { resolveTransformAtTime } from "@/rendering/animation-values";
 import { videoCache } from "@/services/video-cache/service";
+import { sampleTransition } from "@/transitions";
 import type { CanvasRenderer } from "./canvas-renderer";
 import type { AnyBaseNode } from "./nodes/base-node";
 import {
@@ -140,25 +141,41 @@ function resolveVisualState({
 	sourceHeight: number;
 }): ResolvedVisualNodeState | null {
 	const clipTime = context.time - params.timeOffset;
-	if (clipTime < 0 || clipTime >= params.duration) {
+	// Organic Hub: transitions extend visibility around cuts and modify the clip.
+	const transition = sampleTransition({
+		params,
+		clipTime,
+		duration: params.duration,
+	});
+	if (!transition) {
 		return null;
 	}
 
 	const localTime = getElementLocalTime({
-		timelineTime: context.time,
+		timelineTime: params.timeOffset + transition.sampleClipTime,
 		elementStartTime: params.timeOffset,
 		elementDuration: params.duration,
 	});
-	const transform = resolveTransformAtTime({
+	const baseTransform = resolveTransformAtTime({
 		baseTransform: params.transform,
 		animations: params.animations,
 		localTime,
 	});
-	const opacity = resolveOpacityAtTime({
-		baseOpacity: params.opacity,
-		animations: params.animations,
-		localTime,
-	});
+	const transform = {
+		...baseTransform,
+		scaleX: baseTransform.scaleX * transition.scale,
+		scaleY: baseTransform.scaleY * transition.scale,
+		position: {
+			x: baseTransform.position.x + transition.offsetX * context.renderer.width,
+			y: baseTransform.position.y,
+		},
+	};
+	const opacity =
+		resolveOpacityAtTime({
+			baseOpacity: params.opacity,
+			animations: params.animations,
+			localTime,
+		}) * transition.opacity;
 	const containScale = Math.min(
 		context.renderer.width / sourceWidth,
 		context.renderer.height / sourceHeight,
@@ -191,10 +208,15 @@ async function resolveVideoNode({
 	node: VideoNode;
 	context: ResolveContext;
 }): Promise<ResolvedVisualSourceNodeState | null> {
-	const clipTime = context.time - node.params.timeOffset;
-	if (clipTime < 0 || clipTime >= node.params.duration) {
+	const transition = sampleTransition({
+		params: node.params,
+		clipTime: context.time - node.params.timeOffset,
+		duration: node.params.duration,
+	});
+	if (!transition) {
 		return null;
 	}
+	const clipTime = transition.sampleClipTime;
 
 	const sourceTimeTicks =
 		node.params.trimStart +

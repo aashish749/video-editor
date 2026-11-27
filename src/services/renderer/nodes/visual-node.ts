@@ -3,8 +3,9 @@ import type { Effect, EffectPass } from "@/effects/types";
 import type { Mask } from "@/masks/types";
 import type { BlendMode, Transform } from "@/rendering";
 import type { RetimeConfig, VisualElement } from "@/timeline";
+import type { NodeTransitionParams } from "@/transitions";
 
-export interface VisualNodeParams {
+export interface VisualNodeParams extends NodeTransitionParams {
 	duration: number;
 	timeOffset: number;
 	trimStart: number;

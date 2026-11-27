@@ -264,6 +264,24 @@ const textElementParams: ElementParamDefinition[] = [
 		min: 0.1,
 		step: 0.1,
 	},
+	// Organic Hub: text outline (stroke). Width is a % of the font size, 0 = off.
+	{
+		key: "stroke.width",
+		label: "Outline Width (%)",
+		type: "number",
+		default: DEFAULTS.text.stroke.width,
+		min: 0,
+		max: 40,
+		step: 1,
+		keyframable: false,
+	},
+	{
+		key: "stroke.color",
+		label: "Outline Color",
+		type: "color",
+		default: DEFAULTS.text.stroke.color,
+		keyframable: false,
+	},
 	{
 		key: "background.enabled",
 		label: "Background Enabled",

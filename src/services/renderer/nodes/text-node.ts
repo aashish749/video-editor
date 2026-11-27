@@ -55,7 +55,28 @@ export function renderTextToContext({
 		background: resolved.measuredText.resolvedBackground,
 		backgroundColor: resolved.backgroundColor,
 		textBaseline: baseline,
+		stroke: resolveTextStroke({
+			params: node.params.params,
+			scaledFontSize: resolved.measuredText.scaledFontSize,
+		}),
 	});
 
 	ctx.restore();
+}
+
+// Organic Hub: text outline. stroke.width is a percentage of the font size.
+export function resolveTextStroke({
+	params,
+	scaledFontSize,
+}: {
+	params: Record<string, unknown>;
+	scaledFontSize: number;
+}): { color: string; width: number } | null {
+	const percent = Number(params["stroke.width"] ?? 0);
+	if (!Number.isFinite(percent) || percent <= 0) return null;
+	const color =
+		typeof params["stroke.color"] === "string"
+			? (params["stroke.color"] as string)
+			: "#000000";
+	return { color, width: (scaledFontSize * percent) / 100 };
 }

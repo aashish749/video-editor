@@ -36,3 +36,4 @@ next-env.d.ts
 *.mov
 *.webm
 *.m4v
+public/test-clips/

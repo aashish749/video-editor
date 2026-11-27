@@ -5,6 +5,7 @@ import {
 	InsertElementCommand,
 } from "@/commands";
 import { buildSubtitleTextElement } from "./build-subtitle-text-element";
+import { buildTikTokCaptionParams } from "@/text/tiktok-caption";
 import type { SubtitleCue } from "./types";
 
 export function insertCaptionChunksAsTextTrack({
@@ -25,8 +26,12 @@ export function insertCaptionChunksAsTextTrack({
 		(caption, index) =>
 			new InsertElementCommand({
 				placement: { mode: "explicit", trackId },
-				element: buildSubtitleTextElement({
-					index,
+				element: withTikTokStyle({
+					element: buildSubtitleTextElement({
+						index,
+						caption,
+						canvasSize,
+					}),
 					caption,
 					canvasSize,
 				}),
@@ -37,4 +42,24 @@ export function insertCaptionChunksAsTextTrack({
 	});
 
 	return trackId;
+}
+
+// Organic Hub: auto-captions and plain SRT cues (no own style) get the TikTok look.
+function withTikTokStyle({
+	element,
+	caption,
+	canvasSize,
+}: {
+	element: ReturnType<typeof buildSubtitleTextElement>;
+	caption: SubtitleCue;
+	canvasSize: { width: number; height: number };
+}): ReturnType<typeof buildSubtitleTextElement> {
+	if (caption.style) return element;
+	return {
+		...element,
+		params: {
+			...element.params,
+			...buildTikTokCaptionParams({ text: caption.text, canvasSize }),
+		},
+	};
 }

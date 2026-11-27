@@ -145,6 +145,7 @@ export function drawMeasuredTextLayout({
 	background,
 	backgroundColor,
 	textBaseline = "middle",
+	stroke,
 }: {
 	ctx: TextCanvasContext;
 	layout: MeasuredTextLayout;
@@ -152,6 +153,8 @@ export function drawMeasuredTextLayout({
 	background?: ResolvedTextBackgroundLike | null;
 	backgroundColor?: string;
 	textBaseline?: CanvasTextBaseline;
+	/** Organic Hub: outline drawn under the fill. width in px. */
+	stroke?: { color: string; width: number } | null;
 }): void {
 	ctx.font = layout.fontString;
 	ctx.textAlign = layout.textAlign;
@@ -195,6 +198,20 @@ export function drawMeasuredTextLayout({
 			ctx.fill();
 			ctx.fillStyle = textColor;
 		}
+	}
+
+	if (stroke && stroke.width > 0) {
+		ctx.save();
+		ctx.strokeStyle = stroke.color;
+		ctx.lineWidth = stroke.width;
+		ctx.lineJoin = "round";
+		ctx.miterLimit = 2;
+		for (let index = 0; index < layout.lines.length; index++) {
+			const lineY =
+				index * layout.lineHeightPx - layout.block.visualCenterOffset;
+			ctx.strokeText(layout.lines[index], 0, lineY);
+		}
+		ctx.restore();
 	}
 
 	for (let index = 0; index < layout.lines.length; index++) {
