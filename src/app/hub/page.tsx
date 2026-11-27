@@ -30,7 +30,11 @@ function HubEntry() {
 				const video = videoId
 					? await fetchHubVideo({ videoId })
 					: clipsParam
-						? hubVideoFromClipUrls({ clipsParam, title })
+						? hubVideoFromClipUrls({
+								clipsParam,
+								productParam: searchParams.get("product"),
+								title,
+							})
 						: null;
 				if (!video) {
 					throw new Error("Open this page from a video in Organic Hub (missing ?video=).");

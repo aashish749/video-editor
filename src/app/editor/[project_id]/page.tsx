@@ -13,6 +13,7 @@ import { PreviewPanel } from "@/preview/components";
 import { EditorHeader } from "@/components/editor/editor-header";
 import { EditorProvider } from "@/components/providers/editor-provider";
 import { MigrationDialog } from "@/project/components/migration-dialog";
+import { HubBackgroundImport } from "@/hub/background-import";
 import { usePanelStore } from "@/editor/panel-store";
 import { usePasteMedia } from "@/media/use-paste-media";
 import { MobileGate } from "@/components/editor/mobile-gate";
@@ -47,6 +48,7 @@ export default function Editor() {
 						<EditorLayout />
 					</div>
 					<MigrationDialog />
+					<HubBackgroundImport />
 					
 				</div>
 			</EditorProvider>

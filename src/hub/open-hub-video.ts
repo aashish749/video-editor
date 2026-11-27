@@ -12,6 +12,8 @@ export interface HubClip {
 	id: number | string;
 	name: string;
 	url: string;
+	kind?: string;
+	durationS?: number;
 }
 
 export interface HubVideo {
@@ -19,7 +21,10 @@ export interface HubVideo {
 	key: string;
 	title: string;
 	projectName: string;
+	/** picked clips: go on the timeline */
 	clips: HubClip[];
+	/** every clip of the product: media panel only, loaded in the background */
+	productClips: HubClip[];
 }
 
 const PROJECT_MAP_KEY = "organic-hub-editor:projects";
@@ -46,7 +51,7 @@ function clipFileName(clip: HubClip, index: number): string {
 	return `clip ${clip.id} - ${safe}.mp4`;
 }
 
-function clipIdFromAssetName(name: string): string | null {
+export function clipIdFromAssetName(name: string): string | null {
 	const match = /^clip (\S+) - /.exec(name);
 	return match ? match[1] : null;
 }
@@ -67,6 +72,7 @@ export async function fetchHubVideo({ videoId }: { videoId: string }): Promise<H
 		title?: string;
 		productName?: string;
 		clips?: HubClip[];
+		productClips?: HubClip[];
 	};
 	const title = data.title ?? "";
 	return {
@@ -74,34 +80,44 @@ export async function fetchHubVideo({ videoId }: { videoId: string }): Promise<H
 		title,
 		projectName: `#${data.id ?? videoId} ${title}`.trim(),
 		clips: data.clips ?? [],
+		productClips: data.productClips ?? [],
 	};
 }
 
+function clipsFromUrlList(param: string | null, prefix: string): HubClip[] {
+	return (param ?? "")
+		.split(",")
+		.map((u) => u.trim())
+		.filter(Boolean)
+		.map((url, index) => {
+			const last = decodeURIComponent(url.split("?")[0].split("/").pop() ?? "");
+			return { id: `${prefix}${index + 1}`, name: last || `clip ${index + 1}`, url };
+		});
+}
+
+/** Local testing without the Hub: ?clips=<urls>&product=<urls>&title=... */
 export function hubVideoFromClipUrls({
 	clipsParam,
+	productParam,
 	title,
 }: {
 	clipsParam: string;
+	productParam?: string | null;
 	title: string | null;
 }): HubVideo {
-	const urls = clipsParam
-		.split(",")
-		.map((u) => u.trim())
-		.filter(Boolean);
-	const clips = urls.map((url, index) => {
-		const last = decodeURIComponent(url.split("?")[0].split("/").pop() ?? "");
-		return { id: `u${index + 1}`, name: last || `clip ${index + 1}`, url };
-	});
+	const clips = clipsFromUrlList(clipsParam, "u");
+	const urls = clips.map((clip) => clip.url);
 	const name = title?.trim() || "Clips";
 	return {
 		key: `clips:${name}:${urls.join(",")}`,
 		title: name,
 		projectName: name,
 		clips,
+		productClips: clipsFromUrlList(productParam ?? null, "p"),
 	};
 }
 
-async function downloadClip({
+export async function downloadClip({
 	clip,
 	index,
 }: {
@@ -174,13 +190,13 @@ export async function openHubVideo({
 					.map((asset) => clipIdFromAssetName(asset.name))
 					.filter((id): id is string => id !== null),
 			);
-			const missing = video.clips
-				.map((clip, index) => ({ clip, index }))
-				.filter(({ clip }) => !haveIds.has(String(clip.id)));
-			if (missing.length > 0) {
-				// New clips in the Hub: add them to the media panel only, timeline untouched.
-				await importClips({ editor, projectId: existingId, clips: missing, onStatus });
-			}
+			// New clips in the Hub: media panel only (timeline untouched), in the background.
+			setPendingClips({
+				projectId: existingId,
+				clips: uniqueClips([...video.clips, ...video.productClips]).filter(
+					(clip) => !haveIds.has(String(clip.id)),
+				),
+			});
 			return existingId;
 		}
 	}
@@ -227,5 +243,122 @@ export async function openHubVideo({
 
 	await editor.project.saveCurrentProject();
 	writeProjectMap({ ...readProjectMap(), [video.key]: { projectId } });
+	const pickedIds = new Set(video.clips.map((clip) => String(clip.id)));
+	setPendingClips({
+		projectId,
+		clips: uniqueClips(video.productClips).filter(
+			(clip) => !pickedIds.has(String(clip.id)),
+		),
+	});
 	return projectId;
+}
+
+function uniqueClips(clips: HubClip[]): HubClip[] {
+	const seen = new Set<string>();
+	return clips.filter((clip) => {
+		const id = String(clip.id);
+		if (seen.has(id)) return false;
+		seen.add(id);
+		return true;
+	});
+}
+
+/* ---- background import of the rest of the product clips (runs on the editor page) ---- */
+
+const PENDING_KEY = (projectId: string) => `organic-hub-editor:pending:${projectId}`;
+
+export function setPendingClips({
+	projectId,
+	clips,
+}: {
+	projectId: string;
+	clips: HubClip[];
+}): void {
+	if (clips.length === 0) {
+		sessionStorage.removeItem(PENDING_KEY(projectId));
+		return;
+	}
+	sessionStorage.setItem(PENDING_KEY(projectId), JSON.stringify(clips));
+}
+
+export function getPendingClips({ projectId }: { projectId: string }): HubClip[] {
+	try {
+		return JSON.parse(sessionStorage.getItem(PENDING_KEY(projectId)) ?? "[]") as HubClip[];
+	} catch {
+		return [];
+	}
+}
+
+/**
+ * Downloads clips (3 at a time) and adds them to the project's media, one by one.
+ * Stops when `shouldStop()` turns true (user left the project).
+ */
+export async function importPendingClips({
+	projectId,
+	onProgress,
+	shouldStop,
+}: {
+	projectId: string;
+	onProgress: (done: number, total: number, failed: number) => void;
+	shouldStop: () => boolean;
+}): Promise<{ added: number; failed: number }> {
+	const editor = EditorCore.getInstance();
+	const have = () =>
+		new Set(
+			editor.media
+				.getAssets()
+				.map((asset) => clipIdFromAssetName(asset.name))
+				.filter((id): id is string => id !== null),
+		);
+	const queue = getPendingClips({ projectId }).filter((clip) => !have().has(String(clip.id)));
+	const total = queue.length;
+	let done = 0;
+	let failed = 0;
+	let added = 0;
+	if (total === 0) {
+		setPendingClips({ projectId, clips: [] });
+		return { added, failed };
+	}
+	onProgress(0, total, 0);
+
+	const remaining = new Map(queue.map((clip) => [String(clip.id), clip]));
+	const downloads = queue.map((clip, index) => ({ clip, index, file: null as Promise<File> | null }));
+	const CONCURRENCY = 3;
+	const start = (i: number) => {
+		const item = downloads[i];
+		if (item && !item.file) {
+			item.file = downloadClip({ clip: item.clip, index: item.index });
+			item.file.catch(() => undefined);
+		}
+	};
+	for (let i = 0; i < CONCURRENCY; i++) start(i);
+
+	for (let i = 0; i < downloads.length; i++) {
+		if (shouldStop()) break;
+		start(i);
+		const { clip } = downloads[i];
+		try {
+			const file = await (downloads[i].file as Promise<File>);
+			start(i + CONCURRENCY);
+			if (shouldStop()) break;
+			if (!have().has(String(clip.id))) {
+				const [processed] = await processMediaAssets({ files: [file] });
+				if (shouldStop()) break;
+				if (!processed) throw new Error("could not process");
+				const asset = await editor.media.addMediaAsset({ projectId, asset: processed });
+				if (!asset) throw new Error("could not save");
+				added++;
+			}
+			remaining.delete(String(clip.id));
+		} catch (error) {
+			console.error(`Background import failed for clip ${clip.id}`, error);
+			start(i + CONCURRENCY);
+			failed++;
+			remaining.delete(String(clip.id));
+		}
+		done++;
+		setPendingClips({ projectId, clips: [...remaining.values()] });
+		onProgress(done, total, failed);
+	}
+	return { added, failed };
 }

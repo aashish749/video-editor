@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import { useEditor } from "@/editor/use-editor";
+import { SpeedSlider } from "@/hub/clip-sliders";
 import { NumberField } from "@/components/ui/number-field";
 import { Switch } from "@/components/ui/switch";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -139,6 +140,9 @@ export function SpeedTab({
 							isDefault={rate === DEFAULT_RETIME_RATE}
 						/>
 					</SectionField>
+					<div className="-mx-3 -mt-2">
+						<SpeedSlider element={element} trackId={trackId} />
+					</div>
 					<div className="flex items-center justify-between">
 						<span className="text-sm">Change pitch</span>
 						<Switch
