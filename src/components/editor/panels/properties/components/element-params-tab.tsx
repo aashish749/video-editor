@@ -14,6 +14,22 @@ import {
 } from "@/params/registry";
 import type { TimelineElement } from "@/timeline";
 import type { MediaTime } from "@/wasm";
+import { useEditor } from "@/editor/use-editor";
+import {
+	TIKTOK_CAPTION,
+	buildTikTokCaptionParams,
+	ensureTikTokCaptionFont,
+} from "@/text/tiktok-caption";
+
+/** Organic Hub: a caption made with the TikTok caption button (or restyled with it). */
+function isTikTokCaption(element: TimelineElement): boolean {
+	if (element.type !== "text") return false;
+	return (
+		element.name === "TikTok caption" ||
+		("params" in element &&
+			element.params.fontFamily === TIKTOK_CAPTION.fontFamily)
+	);
+}
 
 export function ElementParamsTab({
 	element,
@@ -73,6 +89,9 @@ function ElementParamField({
 	localTime: MediaTime;
 	isPlayheadWithinElementRange: boolean;
 }) {
+	const editor = useEditor();
+	const restyleTikTok = param.key === "content" && isTikTokCaption(element);
+	if (restyleTikTok) void ensureTikTokCaptionFont();
 	const resolvedValue = resolveAnimationPathValueAtTime({
 		animations: element.animations,
 		propertyPath: param.key,
@@ -88,8 +107,25 @@ function ElementParamField({
 		localTime,
 		isPlayheadWithinElementRange,
 		resolvedValue,
-		buildBaseUpdates: ({ value }) =>
-			writeElementParamValue({ element, param, value }),
+		buildBaseUpdates: ({ value }) => {
+			const updated = writeElementParamValue({ element, param, value });
+			// Organic Hub: new text in a TikTok caption is re-wrapped (max 2 lines) and
+			// re-sized to fit, like the button does; colour, outline and position stay as set.
+			if (!restyleTikTok || !("params" in updated)) return updated;
+			const tiktok = buildTikTokCaptionParams({
+				text: String(value),
+				canvasSize: editor.project.getActive().settings.canvasSize,
+			});
+			return {
+				...updated,
+				params: {
+					...updated.params,
+					content: tiktok.content,
+					fontSize: tiktok.fontSize,
+					letterSpacing: tiktok.letterSpacing,
+				},
+			} as TimelineElement;
+		},
 	});
 
 	return (

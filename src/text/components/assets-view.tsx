@@ -9,6 +9,7 @@ import type { MediaTime } from "@/wasm";
 import {
 	buildTikTokCaptionParams,
 	ensureTikTokCaptionFont,
+	fitDefaultTextFontSize,
 } from "@/text/tiktok-caption";
 
 const TIKTOK_SAMPLE_TEXT = "Your caption here";
@@ -29,12 +30,26 @@ export function TextView() {
 
 	const getCanvasSize = () => editor.project.getActive().settings.canvasSize;
 
+	// Organic Hub: plain text sized to fit the frame (the stock size 15 is huge on 9:16)
+	const defaultTextParams = () => {
+		const params = DEFAULTS.text.element.params;
+		return {
+			...params,
+			fontSize: fitDefaultTextFontSize({
+				text: String(params.content ?? ""),
+				fontFamily: String(params.fontFamily ?? "Arial"),
+				fontWeight: String(params.fontWeight ?? "normal"),
+				canvasSize: getCanvasSize(),
+			}),
+		};
+	};
+
 	const handleAddToTimeline = ({ currentTime }: { currentTime: MediaTime }) => {
 		const activeScene = editor.scenes.getActiveScene();
 		if (!activeScene) return;
 
 		const element = buildTextElement({
-			raw: DEFAULTS.text.element,
+			raw: { ...DEFAULTS.text.element, params: defaultTextParams() },
 			startTime: currentTime,
 		});
 
@@ -140,6 +155,7 @@ export function TextView() {
 							type: DEFAULTS.text.element.type,
 							name: DEFAULTS.text.element.name,
 							content: "Default text",
+							params: defaultTextParams(),
 						}}
 						aspectRatio={1}
 						onAddToTimeline={handleAddToTimeline}
@@ -170,8 +186,8 @@ export function TextView() {
 				</Button>
 				<p className="text-muted-foreground text-[11px] leading-relaxed">
 					TikTok style: white bold TikTok Sans, thin black outline, max 2
-					lines, ~23% from the top. Edited a caption&apos;s text? Select it
-					and press &quot;Apply TikTok style&quot; again to re-wrap it.
+					lines, ~23% from the top. Change a caption&apos;s text in the right
+					panel and it re-wraps by itself.
 				</p>
 			</div>
 		</PanelView>

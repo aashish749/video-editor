@@ -144,3 +144,35 @@ export function buildTikTokCaptionParams({
 		"transform.rotate": 0,
 	};
 }
+
+/**
+ * Organic Hub: the plain "Default text" came in at font size 15, which on a 9:16 frame
+ * (size is relative to frame height) is ~320px tall and runs off both sides. Give it the
+ * caption size instead, shrunk further if the text is wider than the frame allows.
+ */
+export function fitDefaultTextFontSize({
+	text,
+	fontFamily,
+	fontWeight = "normal",
+	canvasSize,
+}: {
+	text: string;
+	fontFamily: string;
+	fontWeight?: string;
+	canvasSize: { width: number; height: number };
+}): number {
+	const { width, height } = canvasSize;
+	const frameScale = Math.min(width / 1080, height / 1920);
+	let fontPx = TIKTOK_CAPTION.fontPx1080 * frameScale;
+	const ctx = getMeasureContext();
+	if (ctx && text.trim()) {
+		ctx.font = `normal ${fontWeight} ${fontPx}px "${fontFamily}", sans-serif`;
+		ctx.letterSpacing = "0px";
+		const widest = Math.max(
+			...text.split("\n").map((line) => ctx.measureText(line).width),
+		);
+		const maxWidth = width * TIKTOK_CAPTION.maxWidthRatio;
+		if (widest > maxWidth) fontPx = (fontPx * maxWidth) / widest;
+	}
+	return Math.round(((fontPx * FONT_SIZE_SCALE_REFERENCE) / height) * 100) / 100;
+}

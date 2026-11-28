@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+
 import type {
 	ParamDefinition,
 	NumberParamDefinition,
@@ -138,10 +140,10 @@ function ParamInput({
 
 	if (param.type === "text") {
 		return (
-			<Textarea
+			<TextParamField
 				value={String(value)}
-				onChange={(event) => onPreview(event.currentTarget.value)}
-				onBlur={onCommit}
+				onPreview={onPreview}
+				onCommit={onCommit}
 			/>
 		);
 	}
@@ -158,6 +160,38 @@ function ParamInput({
 	}
 
 	return null;
+}
+
+/**
+ * Organic Hub fix: the panel shows the committed element, but typing only goes into the
+ * preview until blur, so a plain controlled textarea snapped back on every key (Backspace
+ * "didn't work"). Keep a local draft while focused; preview each change, commit on blur.
+ */
+function TextParamField({
+	value,
+	onPreview,
+	onCommit,
+}: {
+	value: string;
+	onPreview: (value: string) => void;
+	onCommit: () => void;
+}) {
+	const [draft, setDraft] = useState<string | null>(null);
+	return (
+		<Textarea
+			value={draft ?? value}
+			onFocus={() => setDraft(value)}
+			onChange={(event) => {
+				const next = event.currentTarget.value;
+				setDraft(next);
+				onPreview(next);
+			}}
+			onBlur={() => {
+				onCommit();
+				setDraft(null);
+			}}
+		/>
+	);
 }
 
 function NumberParamField({
