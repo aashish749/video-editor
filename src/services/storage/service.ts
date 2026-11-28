@@ -224,6 +224,25 @@ class StorageService {
 		return { project };
 	}
 
+	/** Organic Hub sync: the project exactly as stored (plain JSON), to save it to the Hub. */
+	async exportSerializedProject({
+		id,
+	}: {
+		id: string;
+	}): Promise<SerializedProject | null> {
+		await this.ensureMigrations();
+		return (await this.projectsAdapter.get(id)) ?? null;
+	}
+
+	/** Organic Hub sync: store a project that came from the Hub (under its metadata.id). */
+	async importSerializedProject({
+		project,
+	}: {
+		project: SerializedProject;
+	}): Promise<void> {
+		await this.projectsAdapter.set({ key: project.metadata.id, value: project });
+	}
+
 	async loadAllProjects(): Promise<TProject[]> {
 		const projectIds = await this.projectsAdapter.list();
 		const projects: TProject[] = [];

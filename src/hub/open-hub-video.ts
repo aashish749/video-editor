@@ -7,6 +7,9 @@ import { storageService } from "@/services/storage/service";
 import { buildElementFromMedia } from "@/timeline/element-utils";
 import { DEFAULT_NEW_ELEMENT_DURATION } from "@/timeline/creation";
 import { addMediaTime, mediaTimeFromSeconds, ZERO_MEDIA_TIME } from "@/wasm";
+import { generateUUID } from "@/utils/id";
+import { readProjectMap, writeProjectMap } from "@/hub/project-map";
+import { scheduleHubSync, type HubSavedProject } from "@/hub/sync";
 
 export interface HubClip {
 	id: number | string;
@@ -28,24 +31,11 @@ export interface HubVideo {
 	/** Duplicate / variation in the Hub: keys of the videos it was copied from, nearest first
 	 * (the nearest one with a timeline in this browser gets copied) */
 	copyOfKeys?: string[];
+	/** the timeline saved in the Hub (savedAt null = an original's, not saved for this video yet) */
+	saved?: { data: HubSavedProject; savedAt: string | null } | null;
 }
 
-const PROJECT_MAP_KEY = "organic-hub-editor:projects";
 const HUB_CANVAS = { width: 1080, height: 1920 };
-
-type ProjectMap = Record<string, { projectId: string }>;
-
-function readProjectMap(): ProjectMap {
-	try {
-		return JSON.parse(localStorage.getItem(PROJECT_MAP_KEY) ?? "{}") as ProjectMap;
-	} catch {
-		return {};
-	}
-}
-
-function writeProjectMap(map: ProjectMap): void {
-	localStorage.setItem(PROJECT_MAP_KEY, JSON.stringify(map));
-}
 
 /** Media files are named "clip <id> - <name>.mp4" so we can tell which Hub clips a project already has. */
 function clipFileName(clip: HubClip, index: number): string {
@@ -78,6 +68,7 @@ export async function fetchHubVideo({ videoId }: { videoId: string }): Promise<H
 		productClips?: HubClip[];
 		duplicateOf?: number | null;
 		copyOf?: number[];
+		saved?: { data: HubSavedProject; savedAt: string | null } | null;
 	};
 	const title = data.title ?? "";
 	return {
@@ -86,6 +77,7 @@ export async function fetchHubVideo({ videoId }: { videoId: string }): Promise<H
 		projectName: `#${data.id ?? videoId} ${title}`.trim(),
 		clips: data.clips ?? [],
 		productClips: data.productClips ?? [],
+		saved: data.saved?.data?.project ? data.saved : null,
 		copyOfKeys: (data.copyOf ?? (data.duplicateOf != null ? [data.duplicateOf] : [])).map(
 			(id) => `video:${id}`,
 		),
@@ -227,9 +219,34 @@ export async function openHubVideo({
 		return projectId;
 	};
 
-	if ((await isStored(existingId)) && !(canCopySource && (await isEmpty(existingId)))) {
+	// The Hub's saved timeline wins when it's newer than what this browser last loaded / saved
+	// (someone else edited it), or when this browser has nothing (yet) for this video.
+	const saved = video.saved;
+	const localStored = await isStored(existingId);
+	if (saved) {
+		const synced = map[video.key]?.syncedAt;
+		const hubIsNewer = saved.savedAt
+			? !synced || new Date(saved.savedAt) > new Date(synced)
+			: !localStored || (await isEmpty(existingId));
+		if (!localStored || hubIsNewer) {
+			const projectId = localStored ? (existingId as string) : generateUUID();
+			await pullSavedProject({ video, saved: saved.data, projectId, onStatus });
+			writeProjectMap({
+				...readProjectMap(),
+				[video.key]: { projectId, syncedAt: saved.savedAt ?? undefined },
+			});
+			onStatus("Opening the project...");
+			const opened = await openExisting(projectId);
+			if (!saved.savedAt) scheduleHubSync(projectId); // a copy's first save of its own
+			return opened;
+		}
+	}
+
+	if (localStored && !(canCopySource && (await isEmpty(existingId)))) {
 		onStatus("Opening your project...");
-		return openExisting(existingId as string);
+		const opened = await openExisting(existingId as string);
+		scheduleHubSync(opened); // edits made here while offline go up too
+		return opened;
 	}
 
 	// A Hub "Duplicate" opened for the first time: copy the original video's project
@@ -240,7 +257,9 @@ export async function openHubVideo({
 		if (copyId) {
 			await editor.project.renameProject({ id: copyId, name: video.projectName });
 			writeProjectMap({ ...readProjectMap(), [video.key]: { projectId: copyId } });
-			return openExisting(copyId);
+			const opened = await openExisting(copyId);
+			scheduleHubSync(opened);
+			return opened;
 		}
 	}
 
@@ -284,8 +303,8 @@ export async function openHubVideo({
 		pushHistory: false,
 	});
 
-	await editor.project.saveCurrentProject();
 	writeProjectMap({ ...readProjectMap(), [video.key]: { projectId } });
+	await editor.project.saveCurrentProject(); // (also saves it to the Hub: the map entry exists now)
 	const pickedIds = new Set(video.clips.map((clip) => String(clip.id)));
 	setPendingClips({
 		projectId,
@@ -294,6 +313,89 @@ export async function openHubVideo({
 		),
 	});
 	return projectId;
+}
+
+/**
+ * Puts the Hub's saved timeline into this browser as `projectId` and downloads the media it uses
+ * that this browser doesn't have yet (Hub clips, shared music, files someone added).
+ */
+async function pullSavedProject({
+	video,
+	saved,
+	projectId,
+	onStatus,
+}: {
+	video: HubVideo;
+	saved: HubSavedProject;
+	projectId: string;
+	onStatus: (status: string) => void;
+}): Promise<void> {
+	onStatus("Loading the saved timeline...");
+	const now = new Date().toISOString();
+	await storageService.importSerializedProject({
+		project: {
+			...saved.project,
+			metadata: {
+				...saved.project.metadata,
+				id: projectId,
+				name: video.projectName,
+				updatedAt: now,
+			},
+		},
+	});
+
+	const need: typeof saved.media = [];
+	for (const entry of saved.media ?? []) {
+		const have = await storageService
+			.loadMediaAsset({ projectId, id: entry.id })
+			.catch(() => null);
+		if (!have) need.push(entry);
+	}
+	const clipUrls = new Map(
+		[...video.clips, ...video.productClips].map((clip) => [String(clip.id), clip.url]),
+	);
+	let music: Map<string, string> | null = null;
+	let missing = 0;
+	for (let i = 0; i < need.length; i++) {
+		const entry = need[i];
+		onStatus(`Downloading ${i + 1} of ${need.length}: ${entry.name}`);
+		try {
+			let url: string | undefined;
+			if (entry.source.kind === "clip") url = clipUrls.get(entry.source.clipId);
+			else if (entry.source.kind === "music") {
+				music ??= await fetchMusicUrls();
+				url = music.get(entry.source.trackId);
+			} else url = entry.source.url;
+			if (!url) throw new Error("not in the Hub any more");
+			const response = await fetch(url);
+			if (!response.ok) throw new Error(`HTTP ${response.status}`);
+			const blob = await response.blob();
+			const file = new File([blob], entry.name, { type: blob.type || undefined });
+			const [processed] = await processMediaAssets({ files: [file] });
+			if (!processed) throw new Error("could not read it");
+			await storageService.saveMediaAsset({
+				projectId,
+				mediaAsset: { ...processed, name: entry.name, id: entry.id },
+			});
+		} catch (error) {
+			missing++;
+			console.error(`Couldn't download "${entry.name}" for the timeline`, error);
+		}
+	}
+	if (missing > 0) {
+		onStatus(`${missing} file(s) of the timeline couldn't be downloaded...`);
+	}
+}
+
+async function fetchMusicUrls(): Promise<Map<string, string>> {
+	try {
+		const response = await fetch("/api/editor/audio", { credentials: "include" });
+		if (!response.ok) return new Map();
+		const data = (await response.json()) as { audio?: { id: string | number; url: string }[] };
+		return new Map((data.audio ?? []).map((a) => [String(a.id), a.url]));
+	} catch {
+		return new Map();
+	}
 }
 
 function uniqueClips(clips: HubClip[]): HubClip[] {

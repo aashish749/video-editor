@@ -1,4 +1,5 @@
 import type { EditorCore } from "@/core";
+import { scheduleHubSync } from "@/hub/sync";
 import type {
 	TProject,
 	TProjectMetadata,
@@ -204,6 +205,7 @@ export class ProjectManager {
 			await storageService.saveProject({ project: updatedProject });
 			this.active = updatedProject;
 			this.updateMetadata(updatedProject);
+			scheduleHubSync(updatedProject.metadata.id); // Organic Hub: shared timeline
 		} catch (error) {
 			console.error("Failed to save project:", error);
 		}
