@@ -1,17 +1,20 @@
 // Organic Hub: CapCut/TikTok caption look.
-// White bold sans (Montserrat 700), thin black outline, no box, centred,
+// White TikTok Sans bold (the font CapCut/TikTok captions use), slightly tight
+// letter spacing, thin black outline, no box, centred,
 // max 2 lines, block centred ~23% from the top, never wider than the frame.
 import { loadFullFont } from "@/fonts/google-fonts";
 import type { ParamValues } from "@/params";
 import { FONT_SIZE_SCALE_REFERENCE } from "@/text/typography";
 
 export const TIKTOK_CAPTION = {
-	fontFamily: "Montserrat",
+	fontFamily: "TikTok Sans",
 	fontWeight: "bold" as const,
 	color: "#ffffff",
 	strokeColor: "#000000",
 	/** outline width as % of font size (half of it shows outside the letters) */
-	strokeWidthPercent: 12,
+	strokeWidthPercent: 9,
+	/** letter spacing as a fraction of font size (negative = tighter, like CapCut) */
+	letterSpacingEm: -0.015,
 	lineHeight: 1.15,
 	/** vertical centre of the caption block, as a fraction of the frame height */
 	centerYRatio: 0.23,
@@ -25,7 +28,7 @@ export const TIKTOK_CAPTION = {
 
 let fontReady: Promise<void> | null = null;
 
-/** Load Montserrat (400 + 700) so measuring and drawing use the real font. */
+/** Load TikTok Sans (400 + 700) so measuring and drawing use the real font. */
 export function ensureTikTokCaptionFont(): Promise<void> {
 	if (!fontReady) {
 		fontReady = loadFullFont({ family: TIKTOK_CAPTION.fontFamily }).catch(
@@ -94,6 +97,7 @@ export function buildTikTokCaptionParams({
 	if (ctx && words.length) {
 		for (;;) {
 			ctx.font = `normal bold ${fontPx}px "${TIKTOK_CAPTION.fontFamily}", sans-serif`;
+			ctx.letterSpacing = `${fontPx * TIKTOK_CAPTION.letterSpacingEm}px`;
 			const wrapped = wrapWords({ ctx, words, maxWidth });
 			lines = wrapped.lines;
 			const fits =
@@ -127,7 +131,8 @@ export function buildTikTokCaptionParams({
 		color: TIKTOK_CAPTION.color,
 		textAlign: "center",
 		textDecoration: "none",
-		letterSpacing: 0,
+		letterSpacing:
+			Math.round(fontPx * TIKTOK_CAPTION.letterSpacingEm * 10) / 10,
 		lineHeight: TIKTOK_CAPTION.lineHeight,
 		"stroke.width": TIKTOK_CAPTION.strokeWidthPercent,
 		"stroke.color": TIKTOK_CAPTION.strokeColor,
