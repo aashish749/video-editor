@@ -231,7 +231,11 @@ class StorageService {
 		id: string;
 	}): Promise<SerializedProject | null> {
 		await this.ensureMigrations();
-		return (await this.projectsAdapter.get(id)) ?? null;
+		const stored = await this.projectsAdapter.get(id);
+		if (!stored) return null;
+		// the store adds its key as a top-level `id`; leave it out (it would win over the key on import)
+		const { id: _storeKey, ...project } = stored as SerializedProject & { id?: string };
+		return project;
 	}
 
 	/** Organic Hub sync: store a project that came from the Hub (under its metadata.id). */
@@ -240,7 +244,8 @@ class StorageService {
 	}: {
 		project: SerializedProject;
 	}): Promise<void> {
-		await this.projectsAdapter.set({ key: project.metadata.id, value: project });
+		const { id: _staleKey, ...clean } = project as SerializedProject & { id?: string };
+		await this.projectsAdapter.set({ key: project.metadata.id, value: clean });
 	}
 
 	async loadAllProjects(): Promise<TProject[]> {
