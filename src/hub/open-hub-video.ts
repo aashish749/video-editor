@@ -25,8 +25,9 @@ export interface HubVideo {
 	clips: HubClip[];
 	/** every clip of the product: media panel only, loaded in the background */
 	productClips: HubClip[];
-	/** "Duplicate" in the Hub: the key of the video this one was copied from (its project gets copied) */
-	copyOfKey?: string;
+	/** Duplicate / variation in the Hub: keys of the videos it was copied from, nearest first
+	 * (the nearest one with a timeline in this browser gets copied) */
+	copyOfKeys?: string[];
 }
 
 const PROJECT_MAP_KEY = "organic-hub-editor:projects";
@@ -76,6 +77,7 @@ export async function fetchHubVideo({ videoId }: { videoId: string }): Promise<H
 		clips?: HubClip[];
 		productClips?: HubClip[];
 		duplicateOf?: number | null;
+		copyOf?: number[];
 	};
 	const title = data.title ?? "";
 	return {
@@ -84,7 +86,9 @@ export async function fetchHubVideo({ videoId }: { videoId: string }): Promise<H
 		projectName: `#${data.id ?? videoId} ${title}`.trim(),
 		clips: data.clips ?? [],
 		productClips: data.productClips ?? [],
-		copyOfKey: data.duplicateOf != null ? `video:${data.duplicateOf}` : undefined,
+		copyOfKeys: (data.copyOf ?? (data.duplicateOf != null ? [data.duplicateOf] : [])).map(
+			(id) => `video:${id}`,
+		),
 	};
 }
 
@@ -184,6 +188,26 @@ export async function openHubVideo({
 	const existingId = map[video.key]?.projectId;
 	const isStored = async (id: string | undefined) =>
 		!!id && !!(await storageService.loadProject({ id }).catch(() => null));
+	// nothing on any track (a variation / duplicate opened before it could copy the original)
+	const isEmpty = async (id: string | undefined) => {
+		if (!id) return true;
+		const stored = await storageService.loadProject({ id }).catch(() => null);
+		return !stored?.project.scenes.some(
+			(scene) =>
+				scene.tracks.main.elements.length > 0 ||
+				scene.tracks.overlay.some((t) => t.elements.length > 0) ||
+				scene.tracks.audio.some((t) => t.elements.length > 0),
+		);
+	};
+	let sourceId: string | undefined;
+	for (const key of video.copyOfKeys ?? []) {
+		const id = map[key]?.projectId;
+		if (id && (await isStored(id)) && !(await isEmpty(id))) {
+			sourceId = id;
+			break;
+		}
+	}
+	const canCopySource = !!sourceId;
 
 	const openExisting = async (projectId: string) => {
 		await editor.project.loadProject({ id: projectId });
@@ -203,15 +227,14 @@ export async function openHubVideo({
 		return projectId;
 	};
 
-	if (await isStored(existingId)) {
+	if ((await isStored(existingId)) && !(canCopySource && (await isEmpty(existingId)))) {
 		onStatus("Opening your project...");
 		return openExisting(existingId as string);
 	}
 
 	// A Hub "Duplicate" opened for the first time: copy the original video's project
 	// (timeline, trims, captions, media) when it's in this browser; otherwise start from the clips.
-	const sourceId = video.copyOfKey ? map[video.copyOfKey]?.projectId : undefined;
-	if (await isStored(sourceId)) {
+	if (canCopySource) {
 		onStatus("Copying the original video's project...");
 		const [copyId] = await editor.project.duplicateProjects({ ids: [sourceId as string] });
 		if (copyId) {
