@@ -25,6 +25,8 @@ export interface HubVideo {
 	clips: HubClip[];
 	/** every clip of the product: media panel only, loaded in the background */
 	productClips: HubClip[];
+	/** "Duplicate" in the Hub: the key of the video this one was copied from (its project gets copied) */
+	copyOfKey?: string;
 }
 
 const PROJECT_MAP_KEY = "organic-hub-editor:projects";
@@ -73,6 +75,7 @@ export async function fetchHubVideo({ videoId }: { videoId: string }): Promise<H
 		productName?: string;
 		clips?: HubClip[];
 		productClips?: HubClip[];
+		duplicateOf?: number | null;
 	};
 	const title = data.title ?? "";
 	return {
@@ -81,6 +84,7 @@ export async function fetchHubVideo({ videoId }: { videoId: string }): Promise<H
 		projectName: `#${data.id ?? videoId} ${title}`.trim(),
 		clips: data.clips ?? [],
 		productClips: data.productClips ?? [],
+		copyOfKey: data.duplicateOf != null ? `video:${data.duplicateOf}` : undefined,
 	};
 }
 
@@ -178,26 +182,42 @@ export async function openHubVideo({
 	const editor = EditorCore.getInstance();
 	const map = readProjectMap();
 	const existingId = map[video.key]?.projectId;
+	const isStored = async (id: string | undefined) =>
+		!!id && !!(await storageService.loadProject({ id }).catch(() => null));
 
-	if (existingId) {
-		const stored = await storageService.loadProject({ id: existingId }).catch(() => null);
-		if (stored) {
-			onStatus("Opening your project...");
-			await editor.project.loadProject({ id: existingId });
-			const haveIds = new Set(
-				editor.media
-					.getAssets()
-					.map((asset) => clipIdFromAssetName(asset.name))
-					.filter((id): id is string => id !== null),
-			);
-			// New clips in the Hub: media panel only (timeline untouched), in the background.
-			setPendingClips({
-				projectId: existingId,
-				clips: uniqueClips([...video.clips, ...video.productClips]).filter(
-					(clip) => !haveIds.has(String(clip.id)),
-				),
-			});
-			return existingId;
+	const openExisting = async (projectId: string) => {
+		await editor.project.loadProject({ id: projectId });
+		const haveIds = new Set(
+			editor.media
+				.getAssets()
+				.map((asset) => clipIdFromAssetName(asset.name))
+				.filter((id): id is string => id !== null),
+		);
+		// New clips in the Hub: media panel only (timeline untouched), in the background.
+		setPendingClips({
+			projectId,
+			clips: uniqueClips([...video.clips, ...video.productClips]).filter(
+				(clip) => !haveIds.has(String(clip.id)),
+			),
+		});
+		return projectId;
+	};
+
+	if (await isStored(existingId)) {
+		onStatus("Opening your project...");
+		return openExisting(existingId as string);
+	}
+
+	// A Hub "Duplicate" opened for the first time: copy the original video's project
+	// (timeline, trims, captions, media) when it's in this browser; otherwise start from the clips.
+	const sourceId = video.copyOfKey ? map[video.copyOfKey]?.projectId : undefined;
+	if (await isStored(sourceId)) {
+		onStatus("Copying the original video's project...");
+		const [copyId] = await editor.project.duplicateProjects({ ids: [sourceId as string] });
+		if (copyId) {
+			await editor.project.renameProject({ id: copyId, name: video.projectName });
+			writeProjectMap({ ...readProjectMap(), [video.key]: { projectId: copyId } });
+			return openExisting(copyId);
 		}
 	}
 
