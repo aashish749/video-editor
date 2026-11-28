@@ -107,7 +107,7 @@ export function TextView() {
 								<span
 									className="text-center text-[13px] leading-tight text-white select-none"
 									style={{
-										fontFamily: "Montserrat, sans-serif",
+										fontFamily: "\"TikTok Sans\", sans-serif",
 										fontWeight: 700,
 										WebkitTextStroke: "0.6px #000",
 										paintOrder: "stroke fill",
@@ -169,7 +169,7 @@ export function TextView() {
 					{selectedTextCount > 0 ? ` (${selectedTextCount})` : ""}
 				</Button>
 				<p className="text-muted-foreground text-[11px] leading-relaxed">
-					TikTok style: white bold Montserrat, thin black outline, max 2
+					TikTok style: white bold TikTok Sans, thin black outline, max 2
 					lines, ~23% from the top. Edited a caption&apos;s text? Select it
 					and press &quot;Apply TikTok style&quot; again to re-wrap it.
 				</p>
