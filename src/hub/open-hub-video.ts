@@ -8,6 +8,7 @@ import { buildElementFromMedia } from "@/timeline/element-utils";
 import { DEFAULT_NEW_ELEMENT_DURATION } from "@/timeline/creation";
 import { addMediaTime, mediaTimeFromSeconds, ZERO_MEDIA_TIME } from "@/wasm";
 import { generateUUID } from "@/utils/id";
+import { toast } from "sonner";
 import { readProjectMap, writeProjectMap } from "@/hub/project-map";
 import { scheduleHubSync, type HubSavedProject } from "@/hub/sync";
 
@@ -17,6 +18,10 @@ export interface HubClip {
 	url: string;
 	kind?: string;
 	durationS?: number;
+	/** changes when the Hub replaces the clip's file (the upscaled version) */
+	version?: string;
+	width?: number | null;
+	height?: number | null;
 }
 
 export interface HubVideo {
@@ -47,6 +52,94 @@ function clipFileName(clip: HubClip, index: number): string {
 export function clipIdFromAssetName(name: string): string | null {
 	const match = /^clip (\S+) - /.exec(name);
 	return match ? match[1] : null;
+}
+
+/* ---- upscaled clips: the Hub replaces a raw clip's file (same clip number, same length);
+   every project that has the old file gets the new one in place (same media id, so the
+   timeline, trims and captions stay as they are). ---- */
+
+const VERSIONS_KEY = "organic-hub-editor:clip-versions"; // "<projectId>:<mediaId>" -> Hub file version
+
+function readVersions(): Record<string, string> {
+	try {
+		return JSON.parse(localStorage.getItem(VERSIONS_KEY) ?? "{}") as Record<string, string>;
+	} catch {
+		return {};
+	}
+}
+
+/** Remember which Hub file version a project's media item was downloaded from. */
+export function rememberClipVersion({
+	projectId,
+	mediaId,
+	clip,
+}: {
+	projectId: string;
+	mediaId: string;
+	clip: HubClip | undefined;
+}): void {
+	if (!clip?.version) return;
+	localStorage.setItem(
+		VERSIONS_KEY,
+		JSON.stringify({ ...readVersions(), [`${projectId}:${mediaId}`]: clip.version }),
+	);
+}
+
+/**
+ * Swaps the project's Hub clips whose file was replaced in the Hub (upscaled) for the new file.
+ * Runs before the project is loaded. Returns how many were swapped.
+ */
+async function swapReplacedClips({
+	projectId,
+	clips,
+	onStatus,
+}: {
+	projectId: string;
+	clips: HubClip[];
+	onStatus: (status: string) => void;
+}): Promise<number> {
+	const byId = new Map(clips.map((clip) => [String(clip.id), clip]));
+	const versions = readVersions();
+	const assets = await storageService.loadAllMediaAssets({ projectId }).catch(() => []);
+	const stale: { assetId: string; assetName: string; clip: HubClip }[] = [];
+	for (const asset of assets) {
+		if (asset.url) URL.revokeObjectURL(asset.url);
+		const clipId = clipIdFromAssetName(asset.name);
+		const clip = clipId ? byId.get(clipId) : undefined;
+		if (!clip?.version) continue;
+		const known = versions[`${projectId}:${asset.id}`];
+		// downloaded before versions were remembered: a different size = it's the old file
+		const old = known
+			? known !== clip.version
+			: !!asset.width &&
+				!!asset.height &&
+				!!clip.width &&
+				!!clip.height &&
+				(asset.width !== clip.width || asset.height !== clip.height);
+		if (old) stale.push({ assetId: asset.id, assetName: asset.name, clip });
+		else if (!known) rememberClipVersion({ projectId, mediaId: asset.id, clip });
+	}
+	let swapped = 0;
+	for (let i = 0; i < stale.length; i++) {
+		const { assetId, assetName, clip } = stale[i];
+		onStatus(`Swapping in the upscaled clip ${i + 1} of ${stale.length}: ${clip.name}`);
+		try {
+			const file = await downloadClip({ clip, index: 0 });
+			const [processed] = await processMediaAssets({
+				files: [new File([file], assetName, { type: file.type })],
+			});
+			if (!processed) throw new Error("could not read it");
+			await storageService.saveMediaAsset({
+				projectId,
+				mediaAsset: { ...processed, id: assetId, name: assetName },
+			});
+			rememberClipVersion({ projectId, mediaId: assetId, clip });
+			swapped++;
+		} catch (error) {
+			console.error(`Couldn't swap in the upscaled clip ${clip.id}`, error);
+		}
+	}
+	return swapped;
 }
 
 export async function fetchHubVideo({ videoId }: { videoId: string }): Promise<HubVideo> {
@@ -160,6 +253,7 @@ async function importClips({
 		if (!asset) {
 			throw new Error(`Couldn't save "${clip.name}" (browser storage full?).`);
 		}
+		rememberClipVersion({ projectId, mediaId: asset.id, clip });
 		added.push(asset);
 	}
 	return added;
@@ -202,6 +296,17 @@ export async function openHubVideo({
 	const canCopySource = !!sourceId;
 
 	const openExisting = async (projectId: string) => {
+		const swapped = await swapReplacedClips({
+			projectId,
+			clips: uniqueClips([...video.clips, ...video.productClips]),
+			onStatus,
+		});
+		if (swapped > 0) {
+			toast.success(
+				`${swapped} clip${swapped === 1 ? "" : "s"} swapped for the upscaled version`,
+				{ description: "Same length, same place on the timeline." },
+			);
+		}
 		await editor.project.loadProject({ id: projectId });
 		const haveIds = new Set(
 			editor.media
@@ -351,8 +456,8 @@ async function pullSavedProject({
 			.catch(() => null);
 		if (!have) need.push(entry);
 	}
-	const clipUrls = new Map(
-		[...video.clips, ...video.productClips].map((clip) => [String(clip.id), clip.url]),
+	const hubClips = new Map(
+		[...video.clips, ...video.productClips].map((clip) => [String(clip.id), clip]),
 	);
 	let music: Map<string, string> | null = null;
 	let missing = 0;
@@ -361,7 +466,7 @@ async function pullSavedProject({
 		onStatus(`Downloading ${i + 1} of ${need.length}: ${entry.name}`);
 		try {
 			let url: string | undefined;
-			if (entry.source.kind === "clip") url = clipUrls.get(entry.source.clipId);
+			if (entry.source.kind === "clip") url = hubClips.get(entry.source.clipId)?.url;
 			else if (entry.source.kind === "music") {
 				music ??= await fetchMusicUrls();
 				url = music.get(entry.source.trackId);
@@ -377,6 +482,12 @@ async function pullSavedProject({
 				projectId,
 				mediaAsset: { ...processed, name: entry.name, id: entry.id },
 			});
+			if (entry.source.kind === "clip")
+				rememberClipVersion({
+					projectId,
+					mediaId: entry.id,
+					clip: hubClips.get(entry.source.clipId),
+				});
 		} catch (error) {
 			missing++;
 			console.error(`Couldn't download "${entry.name}" for the timeline`, error);
@@ -492,6 +603,7 @@ export async function importPendingClips({
 				if (!processed) throw new Error("could not process");
 				const asset = await editor.media.addMediaAsset({ projectId, asset: processed });
 				if (!asset) throw new Error("could not save");
+				rememberClipVersion({ projectId, mediaId: asset.id, clip });
 				added++;
 			}
 			remaining.delete(String(clip.id));
