@@ -703,6 +703,11 @@ export class TimelineManager {
 		return this.previewOverlay.size > 0;
 	}
 
+	/** Organic Hub: true while this element has uncommitted preview edits. */
+	hasPreviewFor({ elementId }: { elementId: string }): boolean {
+		return this.previewOverlay.has(elementId);
+	}
+
 	previewElements({
 		updates,
 	}: {

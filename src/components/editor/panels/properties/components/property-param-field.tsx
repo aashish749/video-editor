@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type {
 	ParamDefinition,
@@ -177,6 +177,22 @@ function TextParamField({
 	onCommit: () => void;
 }) {
 	const [draft, setDraft] = useState<string | null>(null);
+	// Organic Hub fix: don't rely on blur alone to save. Typed text sat in the preview
+	// only, so if the panel switched without a blur the canvas showed the new text but the
+	// caption itself (sidebar, Hub save) kept the old one. Save shortly after typing stops,
+	// and on unmount if anything is still pending.
+	const pendingRef = useRef(false);
+	const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const commitRef = useRef(onCommit);
+	commitRef.current = onCommit;
+	const flush = () => {
+		if (timerRef.current) clearTimeout(timerRef.current);
+		timerRef.current = null;
+		if (!pendingRef.current) return;
+		pendingRef.current = false;
+		commitRef.current();
+	};
+	useEffect(() => flush, []);
 	return (
 		<Textarea
 			value={draft ?? value}
@@ -185,8 +201,12 @@ function TextParamField({
 				const next = event.currentTarget.value;
 				setDraft(next);
 				onPreview(next);
+				pendingRef.current = true;
+				if (timerRef.current) clearTimeout(timerRef.current);
+				timerRef.current = setTimeout(flush, 600);
 			}}
 			onBlur={() => {
+				flush();
 				onCommit();
 				setDraft(null);
 			}}

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,6 +22,21 @@ export function PropertiesPanel() {
 	useEditor((e) => e.media.getAssets());
 	const { selectedElements } = useElementSelection();
 	const { activeTabPerType, setActiveTab } = usePropertiesStore();
+
+	// Organic Hub fix: sidebar edits live in the preview until the field blurs. Clicking
+	// another clip swaps the panel out without a blur, so the edit was never saved:
+	// the canvas kept showing it, the sidebar (and the Hub save) had the old text, and
+	// the next keystroke overwrote it. Commit pending edits when the selection moves on.
+	const shownElementId =
+		selectedElements.length === 1 ? selectedElements[0].elementId : null;
+	useEffect(() => {
+		if (!shownElementId) return;
+		return () => {
+			if (editor.timeline.hasPreviewFor({ elementId: shownElementId })) {
+				editor.timeline.commitPreview();
+			}
+		};
+	}, [editor, shownElementId]);
 
 	if (selectedElements.length === 0) {
 		return (
@@ -92,7 +108,7 @@ export function PropertiesPanel() {
 					))}
 				</div>
 			</TooltipProvider>
-			<ScrollArea className="flex-1 scrollbar-hidden">
+			<ScrollArea key={element.id} className="flex-1 scrollbar-hidden">
 				{activeTab.content({ trackId: track.id })}
 			</ScrollArea>
 		</div>
