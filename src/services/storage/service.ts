@@ -3,13 +3,8 @@ import { getProjectDurationFromScenes } from "@/timeline/scenes";
 import type { MediaAsset } from "@/media/types";
 import { IndexedDBAdapter } from "./indexeddb-adapter";
 import { OPFSAdapter } from "./opfs-adapter";
-import {
-	type StorageCapacityCheckResult,
-	StorageQuotaExceededError,
-	evaluateStorageCapacity,
-	isStorageQuotaExceededError,
-	readStorageQuotaStatus,
-} from "./quota";
+import { isStorageQuotaExceededError } from "./quota";
+import { warnNotCached } from "./not-cached-warning";
 import type {
 	MediaAssetData,
 	StorageConfig,
@@ -51,7 +46,16 @@ function normalizeBookmarks({ raw }: { raw: unknown }): Bookmark[] {
 		.filter((b): b is Bookmark => b !== null);
 }
 
+/** Media the browser refused to store (quota full, e.g. Brave's tiny limit). Kept for this page load. */
+type MemoryMedia = { file: File; metadata: MediaAssetData };
+
 class StorageService {
+	private memoryMedia = new Map<string, MemoryMedia>();
+
+	private memoryKey({ projectId, id }: { projectId: string; id: string }) {
+		return `${projectId}::${id}`;
+	}
+
 	private projectsAdapter: IndexedDBAdapter<SerializedProject>;
 	private savedSoundsAdapter: IndexedDBAdapter<SavedSoundsData>;
 	private config: StorageConfig;
@@ -100,18 +104,6 @@ class StorageService {
 		const mediaAssetsAdapter = new OPFSAdapter(`media-files-${projectId}`);
 
 		return { mediaMetadataAdapter, mediaAssetsAdapter };
-	}
-
-	async canStoreFile({
-		size,
-	}: {
-		size: number;
-	}): Promise<StorageCapacityCheckResult> {
-		const quotaStatus = await readStorageQuotaStatus();
-		return evaluateStorageCapacity({
-			requiredBytes: size,
-			quotaStatus,
-		});
 	}
 
 	isQuotaExceededError({ error }: { error: unknown }): boolean {
@@ -348,9 +340,13 @@ class StorageService {
 			}
 
 			if (this.isQuotaExceededError({ error })) {
-				throw new StorageQuotaExceededError({
-					requiredBytes: mediaAsset.file.size,
+				// Don't lose the clip: keep it in memory for this session.
+				this.memoryMedia.set(this.memoryKey({ projectId, id: mediaAsset.id }), {
+					file: mediaAsset.file,
+					metadata,
 				});
+				warnNotCached();
+				return;
 			}
 
 			throw error;
@@ -367,10 +363,13 @@ class StorageService {
 		const { mediaMetadataAdapter, mediaAssetsAdapter } =
 			this.getProjectMediaAdapters({ projectId });
 
-		const [file, metadata] = await Promise.all([
-			mediaAssetsAdapter.get(id),
-			mediaMetadataAdapter.get(id),
-		]);
+		const memory = this.memoryMedia.get(this.memoryKey({ projectId, id }));
+		const [file, metadata] = memory
+			? [memory.file, memory.metadata]
+			: await Promise.all([
+					mediaAssetsAdapter.get(id),
+					mediaMetadataAdapter.get(id),
+				]);
 
 		if (!file || !metadata) return null;
 
@@ -414,7 +413,11 @@ class StorageService {
 			projectId,
 		});
 
-		const mediaIds = await mediaMetadataAdapter.list();
+		const mediaIds = new Set(await mediaMetadataAdapter.list());
+		const prefix = `${projectId}::`;
+		for (const key of this.memoryMedia.keys()) {
+			if (key.startsWith(prefix)) mediaIds.add(key.slice(prefix.length));
+		}
 		const mediaItems: MediaAsset[] = [];
 
 		for (const id of mediaIds) {
@@ -437,6 +440,7 @@ class StorageService {
 		const { mediaMetadataAdapter, mediaAssetsAdapter } =
 			this.getProjectMediaAdapters({ projectId });
 
+		this.memoryMedia.delete(this.memoryKey({ projectId, id }));
 		await Promise.all([
 			mediaAssetsAdapter.remove(id),
 			mediaMetadataAdapter.remove(id),
@@ -451,6 +455,10 @@ class StorageService {
 		const { mediaMetadataAdapter, mediaAssetsAdapter } =
 			this.getProjectMediaAdapters({ projectId });
 
+		const prefix = `${projectId}::`;
+		for (const key of [...this.memoryMedia.keys()]) {
+			if (key.startsWith(prefix)) this.memoryMedia.delete(key);
+		}
 		await Promise.all([
 			mediaMetadataAdapter.clear(),
 			mediaAssetsAdapter.clear(),
