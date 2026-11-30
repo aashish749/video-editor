@@ -10,7 +10,12 @@ import { addMediaTime, mediaTimeFromSeconds, ZERO_MEDIA_TIME } from "@/wasm";
 import { generateUUID } from "@/utils/id";
 import { toast } from "sonner";
 import { readProjectMap, writeProjectMap } from "@/hub/project-map";
-import { rememberHubMedia, scheduleHubSync, type HubSavedProject } from "@/hub/sync";
+import {
+	rememberHubMedia,
+	scheduleHubSync,
+	type HubMediaEntry,
+	type HubSavedProject,
+} from "@/hub/sync";
 
 export interface HubClip {
 	id: number | string;
@@ -297,14 +302,16 @@ export async function openHubVideo({
 
 	const openExisting = async (projectId: string) => {
 		// timeline clips missing in this browser (e.g. refused by a full browser storage): fetch again
-		rememberHubMedia(projectId, video.saved?.data.media);
-		if (video.saved?.data.media?.length) {
-			await downloadMissingMedia({
-				video,
-				media: video.saved.data.media,
+		const media = [
+			...(video.saved?.data.media ?? []),
+			...(await clipsOnTimelineByName({
 				projectId,
-				onStatus,
-			});
+				known: video.saved?.data.media ?? [],
+			})),
+		];
+		rememberHubMedia(projectId, media);
+		if (media.length) {
+			await downloadMissingMedia({ video, media, projectId, onStatus });
 		}
 		const swapped = await swapReplacedClips({
 			projectId,
@@ -460,6 +467,48 @@ async function pullSavedProject({
 	});
 
 	await downloadMissingMedia({ video, media: saved.media, projectId, onStatus });
+}
+
+/**
+ * Timeline clips the Hub's media list doesn't know (an older save dropped them): recognise the
+ * Hub clip from the element's name ("clip 89 - ...") so it can be downloaded again.
+ */
+async function clipsOnTimelineByName({
+	projectId,
+	known,
+}: {
+	projectId: string;
+	known: HubMediaEntry[];
+}): Promise<HubMediaEntry[]> {
+	const stored = await storageService
+		.exportSerializedProject({ id: projectId })
+		.catch(() => null);
+	if (!stored) return [];
+	const knownIds = new Set(known.map((entry) => entry.id));
+	const found = new Map<string, HubMediaEntry>();
+	for (const scene of stored.scenes ?? []) {
+		const t = scene.tracks;
+		for (const track of [t.main, ...(t.overlay ?? []), ...(t.audio ?? [])]) {
+			for (const element of track?.elements ?? []) {
+				const { mediaId, name, type } = element as unknown as {
+					mediaId?: string;
+					name?: string;
+					type?: string;
+				};
+				if (!mediaId || !name || knownIds.has(mediaId) || found.has(mediaId)) continue;
+				const cleanName = name.replace(/( \((left|right)\))+$/, "");
+				const clipId = clipIdFromAssetName(cleanName);
+				if (!clipId) continue;
+				found.set(mediaId, {
+					id: mediaId,
+					name: cleanName,
+					type: type === "image" ? "image" : "video",
+					source: { kind: "clip", clipId },
+				});
+			}
+		}
+	}
+	return [...found.values()];
 }
 
 /**
