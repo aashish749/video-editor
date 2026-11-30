@@ -10,6 +10,7 @@ import { addMediaTime, mediaTimeFromSeconds, ZERO_MEDIA_TIME } from "@/wasm";
 import { generateUUID } from "@/utils/id";
 import { toast } from "sonner";
 import { readProjectMap, writeProjectMap } from "@/hub/project-map";
+import { rememberHubClipUrls } from "@/hub/clip-urls";
 import {
 	rememberHubMedia,
 	scheduleHubSync,
@@ -275,6 +276,7 @@ export async function openHubVideo({
 	onStatus: (status: string) => void;
 }): Promise<string> {
 	const editor = EditorCore.getInstance();
+	rememberHubClipUrls([...video.clips, ...video.productClips]);
 	const map = readProjectMap();
 	const existingId = map[video.key]?.projectId;
 	const isStored = async (id: string | undefined) =>

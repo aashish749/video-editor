@@ -23,6 +23,7 @@ import {
 	timelineTimeToSnappedPixels,
 } from "@/timeline";
 import { getTrackHeight } from "./track-layout";
+import { hubClipUrlForName } from "@/hub/clip-urls";
 import { getTimelineElementClassName, TIMELINE_TRACK_THEME } from "./theme";
 import {
 	ContextMenu,
@@ -1096,16 +1097,33 @@ function TiledMediaContent({
 			? mediaAsset?.thumbnailUrl
 			: (mediaAsset?.thumbnailUrl ?? mediaAsset?.url);
 
-	if (!imageUrl) {
-		return (
-			<span className="text-foreground/80 truncate text-xs">
-				{element.name}
-			</span>
-		);
-	}
-
 	const trackHeight = getTrackHeight({ type: track.type });
 	const tileWidth = trackHeight * THUMBNAIL_ASPECT_RATIO;
+
+	if (!imageUrl) {
+		// file not loaded here: show the Hub clip's first frame so it's still recognisable
+		const hubUrl = hubClipUrlForName(element.name);
+		return (
+			<>
+				{hubUrl && (
+					<video
+						src={`${hubUrl}#t=0.1`}
+						muted
+						playsInline
+						preload="metadata"
+						className="absolute top-0 left-0 h-full object-cover opacity-80"
+						style={{ width: tileWidth, pointerEvents: "none" }}
+					/>
+				)}
+				<span
+					className="text-foreground/80 truncate text-xs"
+					style={hubUrl ? { paddingLeft: tileWidth + 4 } : undefined}
+				>
+					{element.name}
+				</span>
+			</>
+		);
+	}
 
 	return (
 		<>
