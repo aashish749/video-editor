@@ -10,7 +10,7 @@ import { addMediaTime, mediaTimeFromSeconds, ZERO_MEDIA_TIME } from "@/wasm";
 import { generateUUID } from "@/utils/id";
 import { toast } from "sonner";
 import { readProjectMap, writeProjectMap } from "@/hub/project-map";
-import { scheduleHubSync, type HubSavedProject } from "@/hub/sync";
+import { rememberHubMedia, scheduleHubSync, type HubSavedProject } from "@/hub/sync";
 
 export interface HubClip {
 	id: number | string;
@@ -296,6 +296,16 @@ export async function openHubVideo({
 	const canCopySource = !!sourceId;
 
 	const openExisting = async (projectId: string) => {
+		// timeline clips missing in this browser (e.g. refused by a full browser storage): fetch again
+		rememberHubMedia(projectId, video.saved?.data.media);
+		if (video.saved?.data.media?.length) {
+			await downloadMissingMedia({
+				video,
+				media: video.saved.data.media,
+				projectId,
+				onStatus,
+			});
+		}
 		const swapped = await swapReplacedClips({
 			projectId,
 			clips: uniqueClips([...video.clips, ...video.productClips]),
@@ -449,8 +459,26 @@ async function pullSavedProject({
 		},
 	});
 
-	const need: typeof saved.media = [];
-	for (const entry of saved.media ?? []) {
+	await downloadMissingMedia({ video, media: saved.media, projectId, onStatus });
+}
+
+/**
+ * Downloads the saved timeline's media that this browser doesn't have (never got it, or the
+ * browser refused to store it). Same media id, so the timeline finds it again.
+ */
+async function downloadMissingMedia({
+	video,
+	media,
+	projectId,
+	onStatus,
+}: {
+	video: HubVideo;
+	media: HubSavedProject["media"];
+	projectId: string;
+	onStatus: (status: string) => void;
+}): Promise<void> {
+	const need: NonNullable<HubSavedProject["media"]> = [];
+	for (const entry of media ?? []) {
 		const have = await storageService
 			.loadMediaAsset({ projectId, id: entry.id })
 			.catch(() => null);

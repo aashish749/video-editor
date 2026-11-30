@@ -134,6 +134,15 @@ async function sourceFor(asset: MediaAsset): Promise<HubMediaSource | null> {
 	return { kind: "file", url };
 }
 
+/** The Hub's media list for each project as last opened, so a save never drops a clip this browser lacks. */
+const knownHubMedia = new Map<string, Map<string, HubMediaEntry>>();
+
+export function rememberHubMedia(projectId: string, media: HubMediaEntry[] | undefined): void {
+	const known = knownHubMedia.get(projectId) ?? new Map<string, HubMediaEntry>();
+	for (const entry of media ?? []) known.set(entry.id, entry);
+	knownHubMedia.set(projectId, known);
+}
+
 async function pushToHub(projectId: string): Promise<void> {
 	if (running.has(projectId)) {
 		again.add(projectId);
@@ -153,9 +162,12 @@ async function pushToHub(projectId: string): Promise<void> {
 		const media: HubMediaEntry[] = [];
 		for (const id of usedMediaIds(project)) {
 			const asset = await storageService.loadMediaAsset({ projectId, id });
-			if (!asset) continue;
-			const source = await sourceFor(asset);
-			if (source) media.push({ id, name: asset.name, type: asset.type, source });
+			const source = asset ? await sourceFor(asset) : null;
+			if (asset && source) media.push({ id, name: asset.name, type: asset.type, source });
+			else {
+				const known = knownHubMedia.get(projectId)?.get(id);
+				if (known) media.push(known);
+			}
 		}
 		const response = await fetch(`/api/editor/video/${videoId}/project`, {
 			method: "PUT",
