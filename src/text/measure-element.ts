@@ -220,6 +220,11 @@ export function buildTextBackgroundFromElement({
 			key: "background.offsetY",
 			fallback: DEFAULTS.text.background.offsetY,
 		}),
+		perLine: readBooleanParam({
+			params: element.params,
+			key: "background.perLine",
+			fallback: DEFAULTS.text.background.perLine,
+		}),
 	};
 }
 

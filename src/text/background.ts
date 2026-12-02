@@ -9,4 +9,6 @@ export interface TextBackground {
 	paddingY?: number;
 	offsetX?: number;
 	offsetY?: number;
+	/** Organic Hub: CapCut/TikTok look, one rounded box per line instead of one box for the block */
+	perLine?: boolean;
 }

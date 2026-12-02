@@ -289,6 +289,15 @@ const textElementParams: ElementParamDefinition[] = [
 		default: DEFAULTS.text.background.enabled,
 		keyframable: false,
 	},
+	// Organic Hub: CapCut/TikTok caption box, a rounded box behind each line
+	{
+		key: "background.perLine",
+		label: "Background Per Line (CapCut)",
+		type: "boolean",
+		default: DEFAULTS.text.background.perLine,
+		keyframable: false,
+		dependencies: [{ param: "background.enabled", equals: true }],
+	},
 	{
 		key: "background.color",
 		label: "Background Color",

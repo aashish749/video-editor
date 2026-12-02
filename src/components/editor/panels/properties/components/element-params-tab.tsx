@@ -109,6 +109,27 @@ function ElementParamField({
 		resolvedValue,
 		buildBaseUpdates: ({ value }) => {
 			const updated = writeElementParamValue({ element, param, value });
+			// Organic Hub: older TikTok captions have no box settings yet; turning their
+			// background on gives the CapCut black box per line instead of one big block.
+			if (
+				param.key === "background.enabled" &&
+				value === true &&
+				isTikTokCaption(element) &&
+				"params" in updated &&
+				element.params["background.perLine"] === undefined
+			) {
+				return {
+					...updated,
+					params: {
+						...updated.params,
+						"background.perLine": true,
+						"background.color": TIKTOK_CAPTION.box.color,
+						"background.cornerRadius": TIKTOK_CAPTION.box.cornerRadius,
+						"background.paddingX": TIKTOK_CAPTION.box.paddingX,
+						"background.paddingY": TIKTOK_CAPTION.box.paddingY,
+					},
+				} as TimelineElement;
+			}
 			// Organic Hub: new text in a TikTok caption is re-wrapped (max 2 lines) and
 			// re-sized to fit, like the button does; colour, outline and position stay as set.
 			if (!restyleTikTok || !("params" in updated)) return updated;

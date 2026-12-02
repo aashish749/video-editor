@@ -1,6 +1,6 @@
 // Organic Hub: CapCut/TikTok caption look.
 // White TikTok Sans bold (the font CapCut/TikTok captions use), slightly tight
-// letter spacing, thin black outline, no box, centred,
+// letter spacing, black outline (or a CapCut black box per line), centred,
 // max 2 lines, block centred ~23% from the top, never wider than the frame.
 import { loadFullFont } from "@/fonts/google-fonts";
 import type { ParamValues } from "@/params";
@@ -12,7 +12,17 @@ export const TIKTOK_CAPTION = {
 	color: "#ffffff",
 	strokeColor: "#000000",
 	/** outline width as % of font size (half of it shows outside the letters) */
-	strokeWidthPercent: 9,
+	strokeWidthPercent: 10,
+	/** Organic Hub: CapCut "background" caption: black rounded box behind each line */
+	box: {
+		color: "#000000",
+		/** % of half the box height */
+		cornerRadius: 30,
+		/** in text param units (scaled by font size): ~0.28em sideways, ~0.05em up/down */
+		paddingX: 90,
+		paddingY: 17,
+		lineHeight: 1.2,
+	},
 	/** letter spacing as a fraction of font size (negative = tighter, like CapCut) */
 	letterSpacingEm: -0.015,
 	lineHeight: 1.15,
@@ -79,9 +89,12 @@ function wrapWords({
 export function buildTikTokCaptionParams({
 	text,
 	canvasSize,
+	box = false,
 }: {
 	text: string;
 	canvasSize: { width: number; height: number };
+	/** CapCut "background" look: white text on a black box per line, no outline */
+	box?: boolean;
 }): ParamValues {
 	const { width, height } = canvasSize;
 	// scale relative to a 1080x1920 frame, limited by whichever side is tighter
@@ -133,10 +146,19 @@ export function buildTikTokCaptionParams({
 		textDecoration: "none",
 		letterSpacing:
 			Math.round(fontPx * TIKTOK_CAPTION.letterSpacingEm * 10) / 10,
-		lineHeight: TIKTOK_CAPTION.lineHeight,
-		"stroke.width": TIKTOK_CAPTION.strokeWidthPercent,
+		lineHeight: box ? TIKTOK_CAPTION.box.lineHeight : TIKTOK_CAPTION.lineHeight,
+		"stroke.width": box ? 0 : TIKTOK_CAPTION.strokeWidthPercent,
 		"stroke.color": TIKTOK_CAPTION.strokeColor,
-		"background.enabled": false,
+		// box settings are always filled in, so ticking "Background Enabled" on any
+		// TikTok caption gives the CapCut box straight away
+		"background.enabled": box,
+		"background.perLine": true,
+		"background.color": TIKTOK_CAPTION.box.color,
+		"background.cornerRadius": TIKTOK_CAPTION.box.cornerRadius,
+		"background.paddingX": TIKTOK_CAPTION.box.paddingX,
+		"background.paddingY": TIKTOK_CAPTION.box.paddingY,
+		"background.offsetX": 0,
+		"background.offsetY": 0,
 		"transform.positionX": 0,
 		"transform.positionY": Math.round(positionY),
 		"transform.scaleX": 1,

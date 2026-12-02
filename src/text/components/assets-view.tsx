@@ -62,8 +62,10 @@ export function TextView() {
 	// Organic Hub: one-click TikTok caption
 	const handleAddTikTokCaption = async ({
 		currentTime,
+		box = false,
 	}: {
 		currentTime: MediaTime;
+		box?: boolean;
 	}) => {
 		await ensureTikTokCaptionFont();
 		const element = buildTextElement({
@@ -72,6 +74,7 @@ export function TextView() {
 				params: buildTikTokCaptionParams({
 					text: TIKTOK_SAMPLE_TEXT,
 					canvasSize: getCanvasSize(),
+					box,
 				}),
 			},
 			startTime: currentTime,
@@ -82,7 +85,7 @@ export function TextView() {
 		});
 	};
 
-	const handleApplyToSelected = async () => {
+	const handleApplyToSelected = async ({ box = false }: { box?: boolean } = {}) => {
 		await ensureTikTokCaptionFont();
 		const canvasSize = getCanvasSize();
 		const targets = editor.timeline
@@ -98,6 +101,7 @@ export function TextView() {
 					params: buildTikTokCaptionParams({
 						text: String(element.params.content ?? ""),
 						canvasSize,
+						box,
 					}),
 				},
 			})),
@@ -108,6 +112,13 @@ export function TextView() {
 		? buildTikTokCaptionParams({
 				text: TIKTOK_SAMPLE_TEXT,
 				canvasSize: getCanvasSize(),
+			})
+		: undefined;
+	const tikTokBoxDragParams = fontReady
+		? buildTikTokCaptionParams({
+				text: TIKTOK_SAMPLE_TEXT,
+				canvasSize: getCanvasSize(),
+				box: true,
 			})
 		: undefined;
 
@@ -144,6 +155,34 @@ export function TextView() {
 						shouldShowLabel={false}
 					/>
 					<DraggableItem
+						name="TikTok caption box"
+						preview={
+							<div className="flex size-full items-center justify-center rounded bg-gradient-to-br from-zinc-400 to-zinc-600 p-1">
+								<span
+									className="rounded-[4px] bg-black px-1.5 py-0.5 text-center text-[12px] leading-tight text-white select-none"
+									style={{
+										fontFamily: "\"TikTok Sans\", sans-serif",
+										fontWeight: 700,
+									}}
+								>
+									Caption box
+								</span>
+							</div>
+						}
+						dragData={{
+							id: "temp-tiktok-box-text-id",
+							type: "text",
+							name: "TikTok caption",
+							content: TIKTOK_SAMPLE_TEXT,
+							params: tikTokBoxDragParams,
+						}}
+						aspectRatio={1}
+						onAddToTimeline={({ currentTime }) =>
+							handleAddTikTokCaption({ currentTime, box: true })
+						}
+						shouldShowLabel={false}
+					/>
+					<DraggableItem
 						name="Default text"
 						preview={
 							<div className="bg-accent flex size-full items-center justify-center rounded">
@@ -175,18 +214,43 @@ export function TextView() {
 					+ TikTok caption at playhead
 				</Button>
 				<Button
+					variant="secondary"
+					size="sm"
+					className="w-full"
+					onClick={() =>
+						handleAddTikTokCaption({
+							currentTime: editor.playback.getCurrentTime(),
+							box: true,
+						})
+					}
+				>
+					+ Caption with black box at playhead
+				</Button>
+				<Button
 					variant="outline"
 					size="sm"
 					className="w-full"
 					disabled={selectedTextCount === 0}
-					onClick={handleApplyToSelected}
+					onClick={() => handleApplyToSelected()}
 				>
 					Apply TikTok style to selected text
 					{selectedTextCount > 0 ? ` (${selectedTextCount})` : ""}
 				</Button>
+				<Button
+					variant="outline"
+					size="sm"
+					className="w-full"
+					disabled={selectedTextCount === 0}
+					onClick={() => handleApplyToSelected({ box: true })}
+				>
+					Apply black box style to selected text
+					{selectedTextCount > 0 ? ` (${selectedTextCount})` : ""}
+				</Button>
 				<p className="text-muted-foreground text-[11px] leading-relaxed">
-					TikTok style: white bold TikTok Sans, thin black outline, max 2
-					lines, ~23% from the top. Change a caption&apos;s text in the right
+					TikTok style: white bold TikTok Sans, black outline, max 2 lines,
+					~23% from the top. Black box style: same text on a rounded black box
+					per line (CapCut &quot;background&quot;). Any caption: right panel →
+					Background Enabled. Change a caption&apos;s text in the right
 					panel and it re-wraps by itself.
 				</p>
 			</div>

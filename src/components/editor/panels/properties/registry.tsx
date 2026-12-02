@@ -54,6 +54,7 @@ const TEXT_PARAM_KEYS = [
 	"stroke.width",
 	"stroke.color",
 	"background.enabled",
+	"background.perLine",
 	"background.color",
 	"background.cornerRadius",
 	"background.paddingX",

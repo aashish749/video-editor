@@ -51,6 +51,7 @@ export interface ResolvedTextBackgroundLike {
 	offsetX: number;
 	offsetY: number;
 	cornerRadius: number;
+	perLine?: boolean;
 }
 
 export function quoteFontFamily({ fontFamily }: { fontFamily: string }): string {
@@ -177,7 +178,46 @@ export function drawMeasuredTextLayout({
 			},
 			fontSizeRatio: layout.fontSizeRatio,
 		});
-		if (backgroundRect) {
+		if (background.perLine) {
+			// Organic Hub: CapCut/TikTok caption box. One rounded box per line, sized to
+			// that line, stacked so they touch; drawn as one path so a see-through
+			// colour doesn't get darker where the boxes overlap.
+			const ratio = layout.fontSizeRatio;
+			const padX = background.paddingX * ratio;
+			const padY = background.paddingY * ratio;
+			const p =
+				clamp({
+					value: background.cornerRadius,
+					min: CORNER_RADIUS_MIN,
+					max: CORNER_RADIUS_MAX,
+				}) / 100;
+			ctx.fillStyle = backgroundColor;
+			ctx.beginPath();
+			for (let index = 0; index < layout.lines.length; index++) {
+				const lineWidth = layout.lineMetrics[index].width;
+				if (!layout.lines[index].trim() || lineWidth <= 0) continue;
+				const lineY =
+					index * layout.lineHeightPx - layout.block.visualCenterOffset;
+				const textLeft =
+					layout.textAlign === "left"
+						? 0
+						: layout.textAlign === "right"
+							? -lineWidth
+							: -lineWidth / 2;
+				const width = lineWidth + padX * 2;
+				const height = layout.lineHeightPx + padY * 2;
+				const radius = (Math.min(width, height) / 2) * p;
+				ctx.roundRect(
+					textLeft - padX + background.offsetX,
+					lineY - height / 2 + background.offsetY,
+					width,
+					height,
+					radius,
+				);
+			}
+			ctx.fill("nonzero");
+			ctx.fillStyle = textColor;
+		} else if (backgroundRect) {
 			const p =
 				clamp({
 					value: background.cornerRadius,
