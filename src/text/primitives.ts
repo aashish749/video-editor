@@ -131,10 +131,19 @@ export function measureTextLayout({
 	const lineMetrics = lines.map((line) => ctx.measureText(line));
 	ctx.restore();
 
-	const block = measureTextBlock({
+	const measuredBlock = measureTextBlock({
 		lineMetrics,
 		lineHeightPx: resolvedLayout.lineHeightPx,
 	});
+	// Organic Hub: with a box width set, the box is exactly that wide (follows the drag
+	// smoothly); the words wrap inside it instead of the box snapping to the longest line
+	const block =
+		text.wrapWidth && text.wrapWidth > 0
+			? {
+					...measuredBlock,
+					maxWidth: Math.max(measuredBlock.maxWidth, text.wrapWidth),
+				}
+			: measuredBlock;
 
 	return {
 		...resolvedLayout,
