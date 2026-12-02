@@ -115,7 +115,8 @@ export function TransformHandles({
 					/>
 				);
 			})}
-			{EDGES.map((edge) => {
+			{/* Organic Hub: text has no up/down stretch; its side handles set the box width */}
+			{EDGES.filter((edge) => element.type !== "text" || edge !== "bottom").map((edge) => {
 				const edgePosition = getEdgeHandlePosition({ bounds, edge });
 				const screen = toOverlay({
 					canvasX: edgePosition.x,

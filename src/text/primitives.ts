@@ -25,6 +25,8 @@ export interface TextLayoutParams {
 	textDecoration?: TextDecoration;
 	letterSpacing?: number;
 	lineHeight?: number;
+	/** Organic Hub: box width in canvas px (before scale). Words wrap to fit it; 0 = no wrapping. */
+	wrapWidth?: number;
 }
 
 export interface ResolvedTextLayout {
@@ -114,7 +116,7 @@ export function measureTextLayout({
 	ctx: TextCanvasContext;
 }): MeasuredTextLayout {
 	const resolvedLayout = resolveTextLayout({ text, canvasHeight });
-	const lines = text.content.split("\n");
+	let lines = text.content.split("\n");
 
 	ctx.save();
 	ctx.font = resolvedLayout.fontString;
@@ -123,6 +125,9 @@ export function measureTextLayout({
 		ctx,
 		letterSpacingPx: resolvedLayout.letterSpacing,
 	});
+	if (text.wrapWidth && text.wrapWidth > 0) {
+		lines = wrapLinesToWidth({ ctx, lines, maxWidth: text.wrapWidth });
+	}
 	const lineMetrics = lines.map((line) => ctx.measureText(line));
 	ctx.restore();
 
@@ -137,6 +142,34 @@ export function measureTextLayout({
 		lineMetrics,
 		block,
 	};
+}
+
+// Organic Hub: word-wrap each typed line to the box width (a word wider than the box stays whole).
+function wrapLinesToWidth({
+	ctx,
+	lines,
+	maxWidth,
+}: {
+	ctx: TextCanvasContext;
+	lines: string[];
+	maxWidth: number;
+}): string[] {
+	const out: string[] = [];
+	for (const line of lines) {
+		const words = line.split(" ").filter((w, i, all) => w || all.length === 1);
+		let current = "";
+		for (const word of words) {
+			const candidate = current ? `${current} ${word}` : word;
+			if (!current || ctx.measureText(candidate).width <= maxWidth) {
+				current = candidate;
+			} else {
+				out.push(current);
+				current = word;
+			}
+		}
+		out.push(current);
+	}
+	return out;
 }
 
 export function drawMeasuredTextLayout({

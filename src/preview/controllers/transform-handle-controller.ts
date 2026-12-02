@@ -1,3 +1,4 @@
+import { FONT_SIZE_SCALE_REFERENCE } from "@/text/typography";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import type { MediaAsset } from "@/media/types";
 import {
@@ -74,6 +75,20 @@ interface EdgeScaleSession extends CapturedPointerState {
 	readonly animationsWithoutScale: ElementAnimations | undefined;
 }
 
+// Organic Hub: dragging a text's side handle changes how wide its box is (words re-wrap), never stretches it
+interface TextWidthSession extends CapturedPointerState {
+	readonly kind: "text-width";
+	readonly edge: Edge;
+	readonly trackId: string;
+	readonly elementId: string;
+	readonly initialParams: ParamValues;
+	readonly initialBoundsCx: number;
+	readonly initialBoundsCy: number;
+	readonly scaleX: number;
+	readonly rotationRad: number;
+	readonly minWidth: number;
+}
+
 interface RotationSession extends CapturedPointerState {
 	readonly kind: "rotation";
 	readonly trackId: string;
@@ -89,6 +104,7 @@ type TransformSession =
 	| { readonly kind: "idle" }
 	| CornerScaleSession
 	| EdgeScaleSession
+	| TextWidthSession
 	| RotationSession;
 
 const IDLE_SESSION: TransformSession = { kind: "idle" };
@@ -310,6 +326,7 @@ export class TransformHandleController {
 			case "corner-scale":
 				return this.session.corner;
 			case "edge-scale":
+			case "text-width":
 				return this.session.edge;
 			case "rotation":
 				return "rotation";
@@ -441,6 +458,34 @@ export class TransformHandleController {
 
 		event.stopPropagation();
 
+		if (context.element.type === "text" && (edge === "left" || edge === "right")) {
+			const params = context.element.params;
+			const fontSize = Number(params.fontSize ?? 15);
+			const canvasHeight = this.deps.scene.getCanvasSize().height;
+			const fontPx = (fontSize * canvasHeight) / FONT_SIZE_SCALE_REFERENCE;
+			// line breaks from the auto-wrap become spaces, so the words re-flow to the new width
+			const content = String(params.content ?? "").replace(/\s*\n\s*/g, " ");
+			this.session = {
+				kind: "text-width",
+				edge,
+				trackId: context.trackId,
+				elementId: context.elementId,
+				initialParams: { ...params, content },
+				initialBoundsCx: context.bounds.cx,
+				initialBoundsCy: context.bounds.cy,
+				scaleX: context.resolvedTransform.scaleX || 1,
+				rotationRad: (context.bounds.rotation * Math.PI) / 180,
+				minWidth: fontPx * 1.5,
+				pointerId: event.pointerId,
+				captureTarget: this.capturePointer({
+					target: event.currentTarget as HTMLElement,
+					pointerId: event.pointerId,
+				}),
+			};
+			this.notify();
+			return;
+		}
+
 		const { shouldClearScaleAnimation, animationsWithoutScale } =
 			buildEdgeScaleAnimationReset({
 				animations: context.element.animations,
@@ -489,6 +534,12 @@ export class TransformHandleController {
 				return;
 			case "edge-scale":
 				this.previewEdgeScale({
+					session: this.session,
+					position,
+				});
+				return;
+			case "text-width":
+				this.previewTextWidth({
 					session: this.session,
 					position,
 				});
@@ -728,6 +779,34 @@ export class TransformHandleController {
 					...(session.shouldClearScaleAnimation && {
 						animations: session.animationsWithoutScale,
 					}),
+				},
+			},
+		]);
+	}
+
+	private previewTextWidth({
+		session,
+		position,
+	}: {
+		session: TextWidthSession;
+		position: Point;
+	}): void {
+		const deltaX = position.x - session.initialBoundsCx;
+		const deltaY = position.y - session.initialBoundsCy;
+		const xProjection =
+			deltaX * Math.cos(session.rotationRad) +
+			deltaY * Math.sin(session.rotationRad);
+		const halfWidth = session.edge === "right" ? xProjection : -xProjection;
+		const wrapWidth = Math.max(
+			session.minWidth,
+			(halfWidth * 2) / Math.abs(session.scaleX),
+		);
+		this.deps.timeline.previewElements([
+			{
+				trackId: session.trackId,
+				elementId: session.elementId,
+				updates: {
+					params: { ...session.initialParams, wrapWidth: Math.round(wrapWidth) },
 				},
 			},
 		]);

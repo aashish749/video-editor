@@ -176,6 +176,11 @@ export function buildTextLayoutParamsFromElement({
 			key: "lineHeight",
 			fallback: DEFAULTS.text.lineHeight,
 		}),
+		wrapWidth: readNumberParam({
+			params: element.params,
+			key: "wrapWidth",
+			fallback: 0,
+		}),
 	};
 }
 

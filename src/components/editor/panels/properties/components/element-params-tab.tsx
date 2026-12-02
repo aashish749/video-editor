@@ -133,6 +133,8 @@ function ElementParamField({
 			// Organic Hub: new text in a TikTok caption is re-wrapped (max 2 lines) and
 			// re-sized to fit, like the button does; colour, outline and position stay as set.
 			if (!restyleTikTok || !("params" in updated)) return updated;
+			// a caption whose box width was set by dragging its side re-wraps by itself
+			if (Number(element.params.wrapWidth ?? 0) > 0) return updated;
 			const tiktok = buildTikTokCaptionParams({
 				text: String(value),
 				canvasSize: editor.project.getActive().settings.canvasSize,

@@ -151,6 +151,8 @@ export function buildTikTokCaptionParams({
 		"stroke.color": TIKTOK_CAPTION.strokeColor,
 		// box settings are always filled in, so ticking "Background Enabled" on any
 		// TikTok caption gives the CapCut box straight away
+		// auto-wrapped to max 2 lines here; a dragged box width (wrapWidth) is reset
+		wrapWidth: 0,
 		"background.enabled": box,
 		"background.perLine": true,
 		"background.color": TIKTOK_CAPTION.box.color,
