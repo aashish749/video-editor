@@ -32,14 +32,70 @@ export function computeRippleAdjustments({
 		afterTrackList.flatMap((track) => track.elements.map((element) => element.id)),
 	);
 
-	return beforeTrackList.flatMap((beforeTrack): RippleAdjustment[] =>
-		computeTrackRippleAdjustments({
-			trackId: beforeTrack.id,
-			beforeElements: beforeTrack.elements,
-			afterElements: afterTracksById.get(beforeTrack.id)?.elements ?? [],
-			allAfterElementIds,
-		}),
+	const closeGapAdjustments = beforeTrackList.flatMap(
+		(beforeTrack): RippleAdjustment[] =>
+			computeTrackRippleAdjustments({
+				trackId: beforeTrack.id,
+				beforeElements: beforeTrack.elements,
+				afterElements: afterTracksById.get(beforeTrack.id)?.elements ?? [],
+				allAfterElementIds,
+			}),
 	);
+
+	// Organic Hub: a clip that got LONGER (slowed down, or right edge dragged out)
+	// pushes everything after it back. Main-track clips push every track (captions,
+	// stickers, audio that start after the clip move with it); other tracks push only
+	// their own track.
+	const growAdjustments = beforeTrackList.flatMap(
+		(beforeTrack): RippleAdjustment[] => {
+			const afterTrack = afterTracksById.get(beforeTrack.id);
+			if (!afterTrack) {
+				return [];
+			}
+			const growths = collectTrackGrowths({
+				beforeElements: beforeTrack.elements,
+				afterElements: afterTrack.elements,
+			});
+			const targetTrackIds =
+				beforeTrack.id === afterTracks.main.id
+					? afterTrackList.map((track) => track.id)
+					: [beforeTrack.id];
+			return growths.flatMap((growth) =>
+				targetTrackIds.map((trackId) => ({
+					trackId,
+					afterTime: growth.oldEndTime,
+					shiftAmount: -growth.amount,
+				})),
+			);
+		},
+	);
+
+	return [...closeGapAdjustments, ...growAdjustments];
+}
+
+function collectTrackGrowths({
+	beforeElements,
+	afterElements,
+}: {
+	beforeElements: TimelineElement[];
+	afterElements: TimelineElement[];
+}): Array<{ oldEndTime: number; amount: number }> {
+	const afterById = new Map(afterElements.map((element) => [element.id, element]));
+	const growths: Array<{ oldEndTime: number; amount: number }> = [];
+	for (const beforeElement of beforeElements) {
+		const afterElement = afterById.get(beforeElement.id);
+		if (!afterElement || afterElement.startTime !== beforeElement.startTime) {
+			continue;
+		}
+		const amount = afterElement.duration - beforeElement.duration;
+		if (amount > 0) {
+			growths.push({
+				oldEndTime: beforeElement.startTime + beforeElement.duration,
+				amount,
+			});
+		}
+	}
+	return growths;
 }
 
 function computeTrackRippleAdjustments({
