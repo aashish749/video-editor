@@ -28,7 +28,7 @@ function HubEntry() {
 		(async () => {
 			try {
 				const video = videoId
-					? await fetchHubVideo({ videoId })
+					? await fetchHubVideo({ videoId, lang: searchParams.get("lang") })
 					: clipsParam
 						? hubVideoFromClipUrls({
 								clipsParam,

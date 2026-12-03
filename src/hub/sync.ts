@@ -9,6 +9,7 @@ import { storageService } from "@/services/storage/service";
 import type { SerializedProject } from "@/services/storage/types";
 import {
 	keyForProject,
+	langFromKey,
 	readProjectMap,
 	videoIdFromKey,
 	writeProjectMap,
@@ -78,18 +79,20 @@ export function scheduleHubSync(projectId: string): void {
 	);
 }
 
-/** Save everything that's waiting right now (tab hidden / closing). */
-export function flushHubSync(): void {
+/** Save everything that's waiting right now (tab hidden / closing, or before translating). */
+export function flushHubSync(): Promise<void> {
+	const waits: Promise<void>[] = [...running.values()];
 	for (const [projectId, timer] of timers) {
 		clearTimeout(timer);
 		timers.delete(projectId);
-		void pushToHub(projectId);
+		waits.push(pushToHub(projectId));
 	}
+	return Promise.all(waits).then(() => undefined);
 }
 
 if (typeof document !== "undefined") {
 	document.addEventListener("visibilitychange", () => {
-		if (document.visibilityState === "hidden") flushHubSync();
+		if (document.visibilityState === "hidden") void flushHubSync();
 	});
 }
 
@@ -169,7 +172,9 @@ async function pushToHub(projectId: string): Promise<void> {
 				if (known) media.push(known);
 			}
 		}
-		const response = await fetch(`/api/editor/video/${videoId}/project`, {
+		const lang = langFromKey(key);
+		const query = lang ? `?lang=${lang}` : "";
+		const response = await fetch(`/api/editor/video/${videoId}/project${query}`, {
 			method: "PUT",
 			credentials: "include",
 			headers: { "content-type": "application/json" },

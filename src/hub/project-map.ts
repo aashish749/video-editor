@@ -22,7 +22,17 @@ export function keyForProject(projectId: string): string | null {
 	return entry ? entry[0] : null;
 }
 
+// "video:<id>" = the main (English) timeline, "video:<id>:<lang>" = a language version (DE, FR…)
 export function videoIdFromKey(key: string | null): string | null {
-	const match = key ? /^video:(\d+)$/.exec(key) : null;
+	const match = key ? /^video:(\d+)(?::[a-z]{2})?$/.exec(key) : null;
 	return match ? match[1] : null;
+}
+
+export function langFromKey(key: string | null): string | null {
+	const match = key ? /^video:\d+:([a-z]{2})$/.exec(key) : null;
+	return match ? match[1] : null;
+}
+
+export function keyForVideo(videoId: string | number, lang?: string | null): string {
+	return lang && lang !== "en" ? `video:${videoId}:${lang}` : `video:${videoId}`;
 }

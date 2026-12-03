@@ -9,7 +9,7 @@ import { DEFAULT_NEW_ELEMENT_DURATION } from "@/timeline/creation";
 import { addMediaTime, mediaTimeFromSeconds, ZERO_MEDIA_TIME } from "@/wasm";
 import { generateUUID } from "@/utils/id";
 import { toast } from "sonner";
-import { readProjectMap, writeProjectMap } from "@/hub/project-map";
+import { keyForVideo, readProjectMap, writeProjectMap } from "@/hub/project-map";
 import { rememberHubClipUrls } from "@/hub/clip-urls";
 import {
 	rememberHubMedia,
@@ -44,6 +44,17 @@ export interface HubVideo {
 	copyOfKeys?: string[];
 	/** the timeline saved in the Hub (savedAt null = an original's, not saved for this video yet) */
 	saved?: { data: HubSavedProject; savedAt: string | null } | null;
+	/** which language version this is (en = the main video) */
+	lang?: string;
+}
+
+export interface HubLanguage {
+	code: string;
+	short: string;
+	name: string;
+	main: boolean;
+	exists: boolean;
+	outdated: boolean;
 }
 
 const HUB_CANVAS = { width: 1080, height: 1920 };
@@ -148,13 +159,23 @@ async function swapReplacedClips({
 	return swapped;
 }
 
-export async function fetchHubVideo({ videoId }: { videoId: string }): Promise<HubVideo> {
-	const response = await fetch(`/api/editor/video/${encodeURIComponent(videoId)}`, {
+export async function fetchHubVideo({
+	videoId,
+	lang,
+}: {
+	videoId: string;
+	lang?: string | null;
+}): Promise<HubVideo> {
+	const query = lang && lang !== "en" ? `?lang=${encodeURIComponent(lang)}` : "";
+	const response = await fetch(`/api/editor/video/${encodeURIComponent(videoId)}${query}`, {
 		credentials: "include",
 		headers: { accept: "application/json" },
 	});
 	if (response.status === 401 || response.status === 403) {
 		throw new Error("You're not signed in to Organic Hub (or can't open this video).");
+	}
+	if (response.status === 404 && query) {
+		throw new Error((await response.text()) || `No ${lang?.toUpperCase()} version of #${videoId} yet.`);
 	}
 	if (!response.ok) {
 		throw new Error(`Couldn't load video #${videoId} from the Hub (HTTP ${response.status}).`);
@@ -168,12 +189,15 @@ export async function fetchHubVideo({ videoId }: { videoId: string }): Promise<H
 		duplicateOf?: number | null;
 		copyOf?: number[];
 		saved?: { data: HubSavedProject; savedAt: string | null } | null;
+		lang?: string;
 	};
 	const title = data.title ?? "";
+	const isVersion = !!data.lang && data.lang !== "en";
 	return {
-		key: `video:${data.id ?? videoId}`,
+		key: keyForVideo(data.id ?? videoId, data.lang),
+		lang: data.lang ?? "en",
 		title,
-		projectName: `#${data.id ?? videoId} ${title}`.trim(),
+		projectName: `#${data.id ?? videoId} ${title}${isVersion ? ` · ${data.lang?.toUpperCase()}` : ""}`.trim(),
 		clips: data.clips ?? [],
 		productClips: data.productClips ?? [],
 		saved: data.saved?.data?.project ? data.saved : null,
@@ -540,8 +564,31 @@ async function downloadMissingMedia({
 	);
 	let music: Map<string, string> | null = null;
 	let missing = 0;
+	// a language version: the English project in this browser usually has the same files already
+	const sibling =
+		video.lang && video.lang !== "en"
+			? readProjectMap()[video.key.replace(/:[a-z]{2}$/, "")]?.projectId
+			: undefined;
 	for (let i = 0; i < need.length; i++) {
 		const entry = need[i];
+		if (sibling) {
+			const have = await storageService
+				.loadMediaAsset({ projectId: sibling, id: entry.id })
+				.catch(() => null);
+			if (have) {
+				if (have.url) URL.revokeObjectURL(have.url);
+				onStatus(`Copying ${i + 1} of ${need.length}: ${entry.name}`);
+				const saved = await storageService
+					.saveMediaAsset({ projectId, mediaAsset: { ...have, id: entry.id, name: entry.name } })
+					.then(() => true)
+					.catch(() => false);
+				if (saved) {
+					if (entry.source.kind === "clip")
+						rememberClipVersion({ projectId, mediaId: entry.id, clip: hubClips.get(entry.source.clipId) });
+					continue;
+				}
+			}
+		}
 		onStatus(`Downloading ${i + 1} of ${need.length}: ${entry.name}`);
 		try {
 			let url: string | undefined;
