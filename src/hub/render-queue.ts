@@ -142,6 +142,7 @@ async function renderJob(job: Job): Promise<void> {
 		say();
 	} finally {
 		clearInterval(heartbeat);
+		editor.save.pause(); // the throwaway project is never saved (the next load resumes saving)
 		editor.project.closeProject();
 		await editor.project.deleteProjects({ ids: [projectId] }).catch(() => undefined);
 	}
