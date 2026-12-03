@@ -541,7 +541,7 @@ async function clipsOnTimelineByName({
  * Downloads the saved timeline's media that this browser doesn't have (never got it, or the
  * browser refused to store it). Same media id, so the timeline finds it again.
  */
-async function downloadMissingMedia({
+export async function downloadMissingMedia({
 	video,
 	media,
 	projectId,
@@ -551,7 +551,7 @@ async function downloadMissingMedia({
 	media: HubSavedProject["media"];
 	projectId: string;
 	onStatus: (status: string) => void;
-}): Promise<void> {
+}): Promise<number> {
 	const need: NonNullable<HubSavedProject["media"]> = [];
 	for (const entry of media ?? []) {
 		const have = await storageService
@@ -622,6 +622,7 @@ async function downloadMissingMedia({
 	if (missing > 0) {
 		onStatus(`${missing} file(s) of the timeline couldn't be downloaded...`);
 	}
+	return missing;
 }
 
 async function fetchMusicUrls(): Promise<Map<string, string>> {
