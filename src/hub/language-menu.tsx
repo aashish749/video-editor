@@ -3,6 +3,7 @@
 // Organic Hub: the "EN ▾" menu in the editor header. Switches between a video's language versions
 // (EN = the main video, DE / FR = copies with translated captions), makes a missing one, or brings
 // English changes over to an out-of-date one. Changes made by hand in a version are kept.
+// The captions are written by the person's own Claude Code (their Mac), not an API.
 import { useEffect, useState } from "react";
 import { ChevronDown, Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -20,6 +21,26 @@ import { flushHubSync } from "@/hub/sync";
 import type { HubLanguage } from "@/hub/open-hub-video";
 
 type Conflict = { kind: string };
+type JobStatus = {
+	status: "pending" | "done" | "error";
+	results?: { conflicts: Conflict[] }[];
+	error?: string | null;
+};
+
+/** Polls a translation job until the person's Claude Code saved it (or it failed); max 10 minutes. */
+async function waitForJob(videoId: string, jobId: number): Promise<JobStatus> {
+	const until = Date.now() + 10 * 60_000;
+	while (Date.now() < until) {
+		await new Promise((resolve) => setTimeout(resolve, 2500));
+		const response = await fetch(`/api/editor/video/${videoId}/translate?job=${jobId}`, {
+			credentials: "include",
+			cache: "no-store",
+		}).catch(() => null);
+		const status = response ? ((await response.json().catch(() => null)) as JobStatus | null) : null;
+		if (status && status.status !== "pending") return status;
+	}
+	return { status: "error", error: "Your Claude Code didn't finish within 10 minutes. Is it running?" };
+}
 
 export function LanguageMenu() {
 	const activeProject = useEditor((e) => e.project.getActive());
@@ -67,12 +88,12 @@ export function LanguageMenu() {
 				headers: { "content-type": "application/json" },
 				body: JSON.stringify({ langs: [code] }),
 			});
-			const data = (await response.json().catch(() => ({}))) as {
-				results?: { conflicts: Conflict[] }[];
-				error?: string;
-			};
-			if (!response.ok || !data.results) throw new Error(data.error ?? `HTTP ${response.status}`);
-			const kept = data.results[0]?.conflicts.length ?? 0;
+			const start = (await response.json().catch(() => ({}))) as { jobId?: number; error?: string };
+			if (!response.ok || !start.jobId) throw new Error(start.error ?? `HTTP ${response.status}`);
+			// your own Claude Code (on your Mac) writes the captions: wait until it saved them
+			const done = await waitForJob(videoId as string, start.jobId);
+			if (done.status !== "done") throw new Error(done.error ?? "The translation didn't finish.");
+			const kept = done.results?.[0]?.conflicts.length ?? 0;
 			if (kept > 0)
 				toast.message(`Kept ${kept} change${kept === 1 ? "" : "s"} you made by hand in ${name}`, {
 					description: "English changed them too. To re-translate them, use the language tag on the video in the Hub.",
