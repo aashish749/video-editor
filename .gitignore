@@ -37,3 +37,4 @@ next-env.d.ts
 *.webm
 *.m4v
 public/test-clips/
+.DS_Store
