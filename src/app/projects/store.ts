@@ -60,7 +60,7 @@ export const useProjectsStore = create<ProjectsState>()(
 	persist(
 		(set) => ({
 			searchQuery: "",
-			sortKey: "updatedAt",
+			sortKey: "videoNumber",
 			sortOrder: "desc",
 			viewMode: "grid",
 			selectedProjectIds: [],
@@ -122,6 +122,13 @@ export const useProjectsStore = create<ProjectsState>()(
 		}),
 		{
 			name: "projects-view-mode",
+			version: 1,
+			// v1: default sort became video number, highest first
+			migrate: (persisted) => ({
+				...(persisted as object),
+				sortKey: "videoNumber",
+				sortOrder: "desc",
+			}),
 			partialize: (state) => ({
 				viewMode: state.viewMode,
 				sortKey: state.sortKey,

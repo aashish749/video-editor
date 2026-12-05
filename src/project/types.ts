@@ -50,6 +50,11 @@ export interface TProject {
 	timelineViewState?: TTimelineViewState;
 }
 
-export type TProjectSortKey = "createdAt" | "updatedAt" | "name" | "duration";
+export type TProjectSortKey =
+	| "videoNumber"
+	| "createdAt"
+	| "updatedAt"
+	| "name"
+	| "duration";
 export type TSortOrder = "asc" | "desc";
 export type TProjectSortOption = `${TProjectSortKey}-${TSortOrder}`;

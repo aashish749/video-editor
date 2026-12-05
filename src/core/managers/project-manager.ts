@@ -562,6 +562,23 @@ export class ProjectManager {
 			"asc" | "desc",
 		];
 
+		if (key === "videoNumber") {
+			// Hub projects are named "#228 title": sort by that number, projects without one go last
+			const videoNumber = (name: string) => {
+				const match = name.match(/^#(\d+)/);
+				return match ? Number(match[1]) : null;
+			};
+			return [...filteredProjects].sort((a, b) => {
+				const aNumber = videoNumber(a.name);
+				const bNumber = videoNumber(b.name);
+				if (aNumber === null && bNumber === null) return b.updatedAt > a.updatedAt ? 1 : -1;
+				if (aNumber === null) return 1;
+				if (bNumber === null) return -1;
+				if (aNumber !== bNumber) return order === "asc" ? aNumber - bNumber : bNumber - aNumber;
+				return a.name.localeCompare(b.name);
+			});
+		}
+
 		const sortedProjects = [...filteredProjects].sort((a, b) => {
 			const aValue = a[key];
 			const bValue = b[key];

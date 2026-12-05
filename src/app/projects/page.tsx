@@ -193,6 +193,7 @@ function ProjectsHeader() {
 
 const SORT_LABELS: Record<TProjectSortKey, string> = {
 	createdAt: "Created",
+	videoNumber: "Video #",
 	updatedAt: "Modified",
 	name: "Name",
 	duration: "Duration",
@@ -474,6 +475,12 @@ function SortDropdown({ children }: { children: React.ReactNode }) {
 		<DropdownMenu>
 			<DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
 			<DropdownMenuContent className="w-48" align="center">
+				<DropdownMenuCheckboxItem
+					checked={sortKey === "videoNumber"}
+					onCheckedChange={() => setSortKey({ sortKey: "videoNumber" })}
+				>
+					Video #
+				</DropdownMenuCheckboxItem>
 				<DropdownMenuCheckboxItem
 					checked={sortKey === "createdAt"}
 					onCheckedChange={() => setSortKey({ sortKey: "createdAt" })}
