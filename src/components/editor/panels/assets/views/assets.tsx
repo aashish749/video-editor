@@ -144,7 +144,7 @@ export function MediaView() {
 				order: mediaSortOrder === "asc" ? "desc" : "asc",
 			});
 		} else {
-			setMediaSort({ key, order: key === "name" ? "desc" : "asc" });
+			setMediaSort({ key, order: key === "clip" ? "desc" : "asc" });
 		}
 	};
 
@@ -152,6 +152,16 @@ export function MediaView() {
 		const filtered = mediaFiles.filter((item) => !item.ephemeral);
 
 		filtered.sort((a, b) => {
+			if (mediaSortBy === "clip") {
+				// "clip 242 - ..." → 242; files without a clip number always at the bottom
+				const numA = clipNumber(a.name);
+				const numB = clipNumber(b.name);
+				if (numA === null && numB === null)
+					return a.name.localeCompare(b.name, undefined, { numeric: true });
+				if (numA === null) return 1;
+				if (numB === null) return -1;
+				return mediaSortOrder === "asc" ? numA - numB : numB - numA;
+			}
 			if (mediaSortBy === "name") {
 				// number-aware so "clip 114" comes after "clip 99"
 				const compared = a.name.localeCompare(b.name, undefined, {
@@ -387,6 +397,11 @@ function MediaItemList({
 	);
 }
 
+function clipNumber(name: string): number | null {
+	const match = /\bclip\s*#?(\d+)/i.exec(name);
+	return match ? Number(match[1]) : null;
+}
+
 function formatDuration({ duration }: { duration: number }) {
 	const min = Math.floor(duration / 60);
 	const sec = Math.floor(duration % 60);
@@ -570,6 +585,13 @@ function MediaActions({
 							</DropdownMenuTrigger>
 						</TooltipTrigger>
 						<DropdownMenuContent align="end">
+							<SortMenuItem
+								label="Clip number"
+								sortKey="clip"
+								currentSortBy={sortBy}
+								currentSortOrder={sortOrder}
+								onSort={onSort}
+							/>
 							<SortMenuItem
 								label="Name"
 								sortKey="name"

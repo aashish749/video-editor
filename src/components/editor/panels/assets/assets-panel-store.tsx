@@ -84,7 +84,7 @@ export const tabs = {
 >;
 
 export type MediaViewMode = "grid" | "list";
-export type MediaSortKey = "name" | "type" | "duration" | "size";
+export type MediaSortKey = "clip" | "name" | "type" | "duration" | "size";
 export type MediaSortOrder = "asc" | "desc";
 
 interface AssetsPanelStore {
@@ -113,24 +113,24 @@ export const useAssetsPanelStore = create<AssetsPanelStore>()(
 			clearHighlight: () => set({ highlightMediaId: null }),
 			mediaViewMode: "grid",
 			setMediaViewMode: (mode) => set({ mediaViewMode: mode }),
-			mediaSortBy: "name",
+			// every time the editor opens: highest clip number first
+			mediaSortBy: "clip",
 			mediaSortOrder: "desc",
 			setMediaSort: ({ key, order }) =>
 				set({ mediaSortBy: key, mediaSortOrder: order }),
 		}),
 		{
 			name: "assets-panel",
-			version: 1,
-			// v1: clips default to highest clip number first
-			migrate: (persisted) => ({
-				...(persisted as object),
-				mediaSortBy: "name",
-				mediaSortOrder: "desc",
-			}),
+			version: 2,
+			// sort is NOT remembered: each open starts at clip number, highest first
+			migrate: (persisted) => {
+				const { mediaViewMode } = (persisted ?? {}) as {
+					mediaViewMode?: MediaViewMode;
+				};
+				return { mediaViewMode: mediaViewMode ?? "grid" };
+			},
 			partialize: (state) => ({
 				mediaViewMode: state.mediaViewMode,
-				mediaSortBy: state.mediaSortBy,
-				mediaSortOrder: state.mediaSortOrder,
 			}),
 		},
 	),
