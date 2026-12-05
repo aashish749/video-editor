@@ -144,7 +144,7 @@ export function MediaView() {
 				order: mediaSortOrder === "asc" ? "desc" : "asc",
 			});
 		} else {
-			setMediaSort({ key, order: "asc" });
+			setMediaSort({ key, order: key === "name" ? "desc" : "asc" });
 		}
 	};
 
@@ -152,14 +152,18 @@ export function MediaView() {
 		const filtered = mediaFiles.filter((item) => !item.ephemeral);
 
 		filtered.sort((a, b) => {
+			if (mediaSortBy === "name") {
+				// number-aware so "clip 114" comes after "clip 99"
+				const compared = a.name.localeCompare(b.name, undefined, {
+					numeric: true,
+					sensitivity: "base",
+				});
+				return mediaSortOrder === "asc" ? compared : -compared;
+			}
 			let valueA: string | number;
 			let valueB: string | number;
 
 			switch (mediaSortBy) {
-				case "name":
-					valueA = a.name.toLowerCase();
-					valueB = b.name.toLowerCase();
-					break;
 				case "type":
 					valueA = a.type;
 					valueB = b.type;

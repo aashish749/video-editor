@@ -114,12 +114,19 @@ export const useAssetsPanelStore = create<AssetsPanelStore>()(
 			mediaViewMode: "grid",
 			setMediaViewMode: (mode) => set({ mediaViewMode: mode }),
 			mediaSortBy: "name",
-			mediaSortOrder: "asc",
+			mediaSortOrder: "desc",
 			setMediaSort: ({ key, order }) =>
 				set({ mediaSortBy: key, mediaSortOrder: order }),
 		}),
 		{
 			name: "assets-panel",
+			version: 1,
+			// v1: clips default to highest clip number first
+			migrate: (persisted) => ({
+				...(persisted as object),
+				mediaSortBy: "name",
+				mediaSortOrder: "desc",
+			}),
 			partialize: (state) => ({
 				mediaViewMode: state.mediaViewMode,
 				mediaSortBy: state.mediaSortBy,
