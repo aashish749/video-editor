@@ -319,7 +319,7 @@ const textElementParams: ElementParamDefinition[] = [
 	},
 	{
 		key: "background.cornerRadius",
-		label: "Background Radius",
+		label: "Background Roundness",
 		type: "number",
 		default: DEFAULTS.text.background.cornerRadius,
 		min: CORNER_RADIUS_MIN,

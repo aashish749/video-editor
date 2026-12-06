@@ -230,6 +230,45 @@ function NumberField({
 				onFocus?.(event);
 			}}
 			onKeyDown={(event) => {
+				// Organic Hub: arrow up/down nudges the value (Shift = 10 steps)
+				if (
+					(event.key === "ArrowUp" || event.key === "ArrowDown") &&
+					!event.altKey &&
+					!event.metaKey &&
+					!event.ctrlKey
+				) {
+					const input = event.currentTarget;
+					const current = parseFloat(input.value);
+					if (!Number.isNaN(current)) {
+						event.preventDefault();
+						event.stopPropagation();
+						const rawStep = Number(props.step);
+						const baseStep = Number.isFinite(rawStep) && rawStep > 0 ? rawStep : 1;
+						const delta =
+							(event.key === "ArrowUp" ? 1 : -1) *
+							baseStep *
+							(event.shiftKey ? 10 : 1);
+						const decimals = Math.min(
+							6,
+							Math.max(
+								(String(baseStep).split(".")[1] ?? "").length,
+								(input.value.split(".")[1] ?? "").length,
+							),
+						);
+						let next = Number((current + delta).toFixed(decimals));
+						if (props.min != null && props.min !== "") next = Math.max(Number(props.min), next);
+						if (props.max != null && props.max !== "") next = Math.min(Number(props.max), next);
+						// write through React's onChange so drafts/previews update like typing
+						const setValue = Object.getOwnPropertyDescriptor(
+							HTMLInputElement.prototype,
+							"value",
+						)?.set;
+						setValue?.call(input, String(next));
+						input.dispatchEvent(new Event("input", { bubbles: true }));
+						input.select();
+						return;
+					}
+				}
 				const shouldBlurInput = event.key === "Enter" || event.key === "Escape";
 				if (shouldBlurInput) event.currentTarget.blur();
 				onKeyDown?.(event);

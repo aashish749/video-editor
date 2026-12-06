@@ -266,6 +266,7 @@ function NumberParamField({
 			icon={param.shortLabel}
 			value={draft.displayValue}
 			dragSensitivity="slow"
+			step={step}
 			isDefault={value === param.default}
 			onFocus={draft.onFocus}
 			onChange={draft.onChange}
