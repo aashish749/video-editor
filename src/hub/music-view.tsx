@@ -87,6 +87,9 @@ export function MusicView() {
 	const [playingId, setPlayingId] = useState<string | null>(null);
 	const [busyId, setBusyId] = useState<string | null>(null);
 	const [uploading, setUploading] = useState<string | null>(null);
+	const [renamingId, setRenamingId] = useState<string | null>(null);
+	const [draftName, setDraftName] = useState("");
+	const cancelRenameRef = useRef(false);
 	const audioRef = useRef<HTMLAudioElement | null>(null);
 	const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -176,6 +179,45 @@ export function MusicView() {
 			});
 		} finally {
 			setBusyId(null);
+		}
+	};
+
+	const startRename = (track: HubAudio) => {
+		cancelRenameRef.current = false;
+		setRenamingId(String(track.id));
+		setDraftName(track.name);
+	};
+
+	const saveRename = async (track: HubAudio) => {
+		const name = draftName.trim();
+		setRenamingId(null);
+		if (cancelRenameRef.current) return;
+		cancelRenameRef.current = true;
+		if (!name || name === track.name) return;
+		const setName = (value: string) =>
+			setState((prev) =>
+				prev.status === "ready"
+					? {
+							status: "ready",
+							audio: prev.audio.map((a) => (a.id === track.id ? { ...a, name: value } : a)),
+						}
+					: prev,
+			);
+		setName(name);
+		try {
+			const response = await fetch(`/api/editor/audio/${encodeURIComponent(String(track.id))}`, {
+				method: "PATCH",
+				credentials: "include",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ name }),
+			});
+			if (response.status === 401) throw new Error("Sign in to the Hub first");
+			if (!response.ok) throw new Error(`HTTP ${response.status}`);
+		} catch (error) {
+			setName(track.name);
+			toast.error("Couldn't rename it", {
+				description: error instanceof Error ? error.message : undefined,
+			});
 		}
 	};
 
@@ -310,7 +352,34 @@ export function MusicView() {
 									{isPlaying ? "❚❚" : "▶"}
 								</button>
 								<div className="min-w-0 flex-1">
-									<div className="truncate text-xs">{track.name}</div>
+									{renamingId === id ? (
+										<input
+											autoFocus
+											value={draftName}
+											maxLength={200}
+											onChange={(e) => setDraftName(e.target.value)}
+											onFocus={(e) => e.target.select()}
+											onBlur={() => saveRename(track)}
+											onKeyDown={(e) => {
+												e.stopPropagation();
+												if (e.key === "Enter") e.currentTarget.blur();
+												if (e.key === "Escape") {
+													cancelRenameRef.current = true;
+													setRenamingId(null);
+												}
+											}}
+											className="bg-background w-full rounded-sm border px-1 py-0.5 text-xs outline-none"
+											aria-label="New song name"
+										/>
+									) : (
+										<div
+											className="truncate text-xs"
+											title={`${track.name} (double-click to rename)`}
+											onDoubleClick={() => startRename(track)}
+										>
+											{track.name}
+										</div>
+									)}
 									<div className="text-muted-foreground text-[11px] tabular-nums">
 										{formatLength(track.durationS)}
 									</div>
@@ -325,6 +394,15 @@ export function MusicView() {
 								>
 									{busyId === id ? "..." : "+ Add"}
 								</Button>
+								<button
+									type="button"
+									className="text-muted-foreground hover:text-foreground text-xs"
+									onClick={() => startRename(track)}
+									aria-label={`Rename ${track.name}`}
+									title="Rename (for everyone)"
+								>
+									✎
+								</button>
 								<button
 									type="button"
 									className="text-muted-foreground hover:text-foreground text-xs"
