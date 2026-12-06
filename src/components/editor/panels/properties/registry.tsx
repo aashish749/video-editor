@@ -56,6 +56,7 @@ const TEXT_PARAM_KEYS = [
 	"background.enabled",
 	"background.perLine",
 	"background.color",
+	"background.opacity",
 	"background.cornerRadius",
 	"background.paddingX",
 	"background.paddingY",

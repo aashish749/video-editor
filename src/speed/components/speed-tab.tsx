@@ -3,6 +3,7 @@ import { useEditor } from "@/editor/use-editor";
 import { SpeedSlider } from "@/hub/clip-sliders";
 import { NumberField } from "@/components/ui/number-field";
 import { Switch } from "@/components/ui/switch";
+import { cn } from "@/utils/ui";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { DashboardSpeed02Icon } from "@hugeicons/core-free-icons";
 import { buildConstantRetime } from "@/retime";
@@ -30,6 +31,8 @@ import {
 } from "@/utils/math";
 
 const SPEED_STEP = 0.01;
+// Organic Hub: one-click common speeds under the slider
+const SPEED_PRESETS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const SPEED_FRACTION_DIGITS = getFractionDigitsForStep({ step: SPEED_STEP });
 
 function rateToDisplay({ rate }: { rate: number }): string {
@@ -142,6 +145,23 @@ export function SpeedTab({
 					</SectionField>
 					<div className="-mx-3 -mt-2">
 						<SpeedSlider element={element} trackId={trackId} />
+					</div>
+					<div className="-mt-1 grid grid-cols-6 gap-1">
+						{SPEED_PRESETS.map((preset) => (
+							<button
+								key={preset}
+								type="button"
+								onClick={() => commitRetime({ rate: preset, maintainPitch })}
+								className={cn(
+									"h-7 rounded-md border text-xs tabular-nums transition-colors",
+									Math.abs(rate - preset) < 0.001
+										? "border-primary bg-primary text-primary-foreground"
+										: "border-border bg-secondary hover:bg-accent",
+								)}
+							>
+								{preset}x
+							</button>
+						))}
 					</div>
 					<div className="flex items-center justify-between">
 						<span className="text-sm">Change pitch</span>

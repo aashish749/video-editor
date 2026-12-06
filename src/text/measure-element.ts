@@ -230,6 +230,11 @@ export function buildTextBackgroundFromElement({
 			key: "background.perLine",
 			fallback: DEFAULTS.text.background.perLine,
 		}),
+		opacity: readNumberParam({
+			params: element.params,
+			key: "background.opacity",
+			fallback: DEFAULTS.text.background.opacity,
+		}),
 	};
 }
 

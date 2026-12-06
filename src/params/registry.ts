@@ -305,6 +305,18 @@ const textElementParams: ElementParamDefinition[] = [
 		default: DEFAULTS.text.background.color,
 		dependencies: [{ param: "background.enabled", equals: true }],
 	},
+	// Organic Hub: how see-through the caption box is
+	{
+		key: "background.opacity",
+		label: "Background Opacity",
+		type: "number",
+		default: DEFAULTS.text.background.opacity,
+		min: 0,
+		max: 100,
+		step: 1,
+		keyframable: false,
+		dependencies: [{ param: "background.enabled", equals: true }],
+	},
 	{
 		key: "background.cornerRadius",
 		label: "Background Radius",

@@ -11,4 +11,6 @@ export interface TextBackground {
 	offsetY?: number;
 	/** Organic Hub: CapCut/TikTok look, one rounded box per line instead of one box for the block */
 	perLine?: boolean;
+	/** Organic Hub: background see-through level, 0-100 (100 = solid) */
+	opacity?: number;
 }

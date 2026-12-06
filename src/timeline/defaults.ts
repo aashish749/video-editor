@@ -32,6 +32,7 @@ const defaultTextBackground = {
 	offsetX: 0,
 	offsetY: 0,
 	perLine: false,
+	opacity: 100,
 };
 
 const defaultTextElement: Omit<TextElement, "id"> = {
@@ -62,6 +63,7 @@ const defaultTextElement: Omit<TextElement, "id"> = {
 		"background.offsetX": defaultTextBackground.offsetX,
 		"background.offsetY": defaultTextBackground.offsetY,
 		"background.perLine": defaultTextBackground.perLine,
+		"background.opacity": defaultTextBackground.opacity,
 		"transform.positionX": defaultTransform.position.x,
 		"transform.positionY": defaultTransform.position.y,
 		"transform.scaleX": defaultTransform.scaleX,

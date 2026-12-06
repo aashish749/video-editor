@@ -54,6 +54,8 @@ export interface ResolvedTextBackgroundLike {
 	offsetY: number;
 	cornerRadius: number;
 	perLine?: boolean;
+	/** Organic Hub: 0-100, 100 = solid */
+	opacity?: number;
 }
 
 export function quoteFontFamily({ fontFamily }: { fontFamily: string }): string {
@@ -211,6 +213,11 @@ export function drawMeasuredTextLayout({
 		backgroundColor !== "transparent" &&
 		layout.lines.length > 0
 	) {
+		// Organic Hub: background opacity (0-100) on top of the colour's own alpha
+		const bgAlpha =
+			clamp({ value: background.opacity ?? 100, min: 0, max: 100 }) / 100;
+		ctx.save();
+		ctx.globalAlpha *= bgAlpha;
 		const backgroundRect = getTextBackgroundRect({
 			textAlign: layout.textAlign,
 			block: layout.block,
@@ -280,6 +287,8 @@ export function drawMeasuredTextLayout({
 			ctx.fill();
 			ctx.fillStyle = textColor;
 		}
+		ctx.restore();
+		ctx.fillStyle = textColor;
 	}
 
 	if (stroke && stroke.width > 0) {
