@@ -716,6 +716,15 @@ export async function importPendingClips({
 	};
 	for (let i = 0; i < CONCURRENCY; i++) start(i);
 
+	// let the preview get its video decoders first, and never decode in the background while playing
+	const previewFirst = async () => {
+		await new Promise((resolve) => setTimeout(resolve, 150));
+		while (!shouldStop() && editor.playback.getIsPlaying()) {
+			await new Promise((resolve) => setTimeout(resolve, 500));
+		}
+	};
+	await new Promise((resolve) => setTimeout(resolve, 3000));
+
 	for (let i = 0; i < downloads.length; i++) {
 		if (shouldStop()) break;
 		start(i);
@@ -724,8 +733,10 @@ export async function importPendingClips({
 			const file = await (downloads[i].file as Promise<File>);
 			start(i + CONCURRENCY);
 			if (shouldStop()) break;
+			await previewFirst();
+			if (shouldStop()) break;
 			if (!have().has(String(clip.id))) {
-				const [processed] = await processMediaAssets({ files: [file] });
+				const [processed] = await processMediaAssets({ files: [file], quiet: true });
 				if (shouldStop()) break;
 				if (!processed) throw new Error("could not process");
 				const asset = await editor.media.addMediaAsset({ projectId, asset: processed });

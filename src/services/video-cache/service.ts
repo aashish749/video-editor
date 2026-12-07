@@ -15,13 +15,36 @@ interface VideoSinkData {
 	lastTime: number;
 	prefetching: boolean;
 	prefetchPromise: Promise<void> | null;
+	/** last time the preview asked this clip for a frame (closes idle decoders) */
+	lastUsed: number;
 }
+
+/** Decoders kept open at once; older idle ones get closed (Chrome runs out of video decoders). */
+const MAX_OPEN_SINKS = 6;
 
 export class VideoCache {
 	private sinks = new Map<string, VideoSinkData>();
 	private initPromises = new Map<string, Promise<void>>();
 	private frameChain = new Map<string, Promise<unknown>>();
 	private seekGenerations = new Map<string, number>();
+	/** goes up every time a frame couldn't be decoded, so the preview knows to try again */
+	failureCount = 0;
+
+	private noteFailure(mediaId: string): void {
+		this.failureCount++;
+		// a decoder that errored stays broken: drop it so the next try starts a fresh one
+		this.clearVideo({ mediaId });
+	}
+
+	private closeIdleSinks(keep: string): void {
+		if (this.sinks.size <= MAX_OPEN_SINKS) return;
+		const idle = [...this.sinks.entries()]
+			.filter(([id, data]) => id !== keep && performance.now() - data.lastUsed > 2000)
+			.sort((a, b) => a[1].lastUsed - b[1].lastUsed);
+		for (const [id] of idle.slice(0, Math.max(0, this.sinks.size - MAX_OPEN_SINKS))) {
+			this.clearVideo({ mediaId: id });
+		}
+	}
 
 	async getFrameAt({
 		mediaId,
@@ -32,10 +55,17 @@ export class VideoCache {
 		file: File;
 		time: number;
 	}): Promise<WrappedCanvas | null> {
-		await this.ensureSink({ mediaId, file });
+		try {
+			await this.ensureSink({ mediaId, file });
+		} catch {
+			this.noteFailure(mediaId);
+			return null;
+		}
 
 		const sinkData = this.sinks.get(mediaId);
 		if (!sinkData) return null;
+		sinkData.lastUsed = performance.now();
+		this.closeIdleSinks(mediaId);
 
 		const generation = (this.seekGenerations.get(mediaId) ?? 0) + 1;
 		this.seekGenerations.set(mediaId, generation);
@@ -45,13 +75,19 @@ export class VideoCache {
 			if (this.seekGenerations.get(mediaId) !== generation) {
 				return sinkData.currentFrame ?? null;
 			}
-			return this.resolveFrame({ sinkData, time });
+			return this.resolveFrame({ sinkData, time }).then((frame) => {
+				if (!frame && this.sinks.get(mediaId) === sinkData) this.noteFailure(mediaId);
+				return frame;
+			});
 		});
 		this.frameChain.set(
 			mediaId,
 			current.catch(() => {}),
 		);
-		return current;
+		return current.catch(() => {
+			this.noteFailure(mediaId);
+			return null;
+		});
 	}
 
 	private async resolveFrame({
@@ -292,6 +328,7 @@ export class VideoCache {
 				lastTime: -1,
 				prefetching: false,
 				prefetchPromise: null,
+				lastUsed: performance.now(),
 			});
 		} catch (error) {
 			input.dispose();

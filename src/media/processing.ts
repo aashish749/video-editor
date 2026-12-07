@@ -66,9 +66,12 @@ async function generateImageThumbnail({
 export async function processMediaAssets({
 	files,
 	onProgress,
+	quiet = false,
 }: {
 	files: FileList | File[];
 	onProgress?: ({ progress }: { progress: number }) => void;
+	/** background loading: no error popups (the asset still gets added, only without a thumbnail) */
+	quiet?: boolean;
 }): Promise<ProcessedMediaAsset[]> {
 	const fileArray = Array.from(files);
 	const processedAssets: ProcessedMediaAsset[] = [];
@@ -124,9 +127,11 @@ export async function processMediaAssets({
 							? error.message
 							: "Could not process video";
 
-					toast.error(`Couldn't process ${file.name}`, {
-						description: message,
-					});
+					if (quiet) console.warn(`Couldn't read ${file.name}:`, message);
+					else
+						toast.error(`Couldn't process ${file.name}`, {
+							description: message,
+						});
 				}
 			} else if (fileType === "audio") {
 				duration = await getMediaDuration({ file });

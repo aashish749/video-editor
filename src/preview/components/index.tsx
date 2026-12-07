@@ -7,6 +7,7 @@ import { useRafLoop } from "@/hooks/use-raf-loop";
 import { useContainerSize } from "@/hooks/use-container-size";
 import { useFullscreen } from "@/hooks/use-fullscreen";
 import { CanvasRenderer } from "@/services/renderer/canvas-renderer";
+import { videoCache } from "@/services/video-cache/service";
 import { TICKS_PER_SECOND } from "@/wasm";
 import type { RootNode } from "@/services/renderer/nodes/root-node";
 import { buildScene } from "@/services/renderer/scene-builder";
@@ -142,6 +143,7 @@ function PreviewCanvas({
 	const lastFrameRef = useRef(-1);
 	const lastSceneRef = useRef<RootNode | null>(null);
 	const renderingRef = useRef(false);
+	const retryRef = useRef({ frame: -1, tries: 0 });
 	const { width: nativeWidth, height: nativeHeight } = usePreviewSize();
 	const viewportSize = useContainerSize({ containerRef: viewportRef });
 	const editor = useEditor();
@@ -204,10 +206,25 @@ function PreviewCanvas({
 		renderingRef.current = true;
 		lastSceneRef.current = renderTree;
 		lastFrameRef.current = frame;
+		const failuresBefore = videoCache.failureCount;
 		renderer
 			.render({ node: renderTree, time: renderTime })
-			.then(() => {
+			.catch((error) => console.warn("Preview render failed:", error))
+			.finally(() => {
 				renderingRef.current = false;
+				// a clip couldn't be decoded (black frame): draw this frame again shortly with a
+				// fresh decoder instead of staying black until the playhead moves
+				if (videoCache.failureCount !== failuresBefore) {
+					const tries = retryRef.current.frame === frame ? retryRef.current.tries + 1 : 1;
+					retryRef.current = { frame, tries };
+					if (tries <= 8) {
+						setTimeout(() => {
+							if (lastFrameRef.current === frame) lastFrameRef.current = -1;
+						}, Math.min(250 * tries, 2000));
+					}
+				} else if (retryRef.current.frame === frame) {
+					retryRef.current = { frame: -1, tries: 0 };
+				}
 			});
 	}, [renderer, renderTree, editor.playback, editor.timeline]);
 
