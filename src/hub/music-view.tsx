@@ -121,7 +121,25 @@ export function MusicView() {
 		};
 	}, [load]);
 
-	const togglePlay = (track: HubAudio) => {
+	// Song links are short-lived signed URLs: when one has expired, reload the list for a fresh link.
+	const freshUrl = async (track: HubAudio): Promise<string | null> => {
+		try {
+			const response = await fetch("/api/editor/audio", {
+				credentials: "include",
+				headers: { accept: "application/json" },
+				cache: "no-store",
+			});
+			if (!response.ok) return null;
+			const data = (await response.json()) as { audio?: HubAudio[] };
+			const audio = data.audio ?? [];
+			setState({ status: "ready", audio });
+			return audio.find((a) => String(a.id) === String(track.id))?.url ?? null;
+		} catch {
+			return null;
+		}
+	};
+
+	const togglePlay = async (track: HubAudio) => {
 		const id = String(track.id);
 		if (!audioRef.current) audioRef.current = new Audio();
 		const player = audioRef.current;
@@ -130,12 +148,26 @@ export function MusicView() {
 			setPlayingId(null);
 			return;
 		}
-		player.src = track.url;
 		player.onended = () => setPlayingId(null);
-		player.play().then(
-			() => setPlayingId(id),
-			() => toast.error("Couldn't play this song"),
-		);
+		const tryPlay = async (url: string) => {
+			player.src = url;
+			await player.play();
+			setPlayingId(id);
+		};
+		try {
+			await tryPlay(track.url);
+		} catch (error) {
+			// Clicked another song before this one started: not an error.
+			if (error instanceof DOMException && error.name === "AbortError") return;
+			const url = await freshUrl(track);
+			try {
+				if (!url) throw new Error("no link");
+				await tryPlay(url);
+			} catch (retryError) {
+				if (retryError instanceof DOMException && retryError.name === "AbortError") return;
+				toast.error("Couldn't play this song");
+			}
+		}
 	};
 
 	const addToTimeline = async (track: HubAudio) => {
@@ -148,8 +180,12 @@ export function MusicView() {
 			let asset: MediaAsset | null =
 				editor.media.getAssets().find((a) => a.name.startsWith(`music ${track.id} - `)) ?? null;
 			if (!asset) {
-				const response = await fetch(track.url);
-				if (!response.ok) throw new Error(`HTTP ${response.status}`);
+				let response = await fetch(track.url).catch(() => null);
+				if (!response?.ok) {
+					const url = await freshUrl(track);
+					if (url) response = await fetch(url);
+				}
+				if (!response?.ok) throw new Error(`HTTP ${response?.status ?? "network error"}`);
 				const blob = await response.blob();
 				const type = blob.type.startsWith("audio/") ? blob.type : "audio/mpeg";
 				const file = new File([blob], fileName, { type });
