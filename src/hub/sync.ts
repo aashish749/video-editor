@@ -111,10 +111,21 @@ export function usedMediaIds(project: SerializedProject): Set<string> {
 	return ids;
 }
 
-function extensionOf(file: File): string | null {
-	const fromName = /\.([a-z0-9]{2,4})$/i.exec(file.name)?.[1]?.toLowerCase();
-	if (fromName && FILE_EXT.test(fromName)) return fromName;
-	return MIME_EXT[file.type] ?? null;
+const EXT_MIME: Record<string, string> = {
+	...Object.fromEntries(Object.entries(MIME_EXT).map(([mime, ext]) => [ext, mime])),
+	mp3: "audio/mpeg",
+	jpeg: "image/jpeg",
+};
+const TYPE_EXT: Record<string, string> = { video: "mp4", audio: "mp3", image: "png" };
+
+// A file read back from browser storage (OPFS) is named after its asset id and has no type,
+// so the extension comes from the asset's own name (e.g. "hf_….mp4"), else its file, else its kind.
+function extensionOf(asset: MediaAsset): string | null {
+	for (const name of [asset.name, asset.file.name]) {
+		const ext = /\.([a-z0-9]{2,4})$/i.exec(name ?? "")?.[1]?.toLowerCase();
+		if (ext && FILE_EXT.test(ext)) return ext;
+	}
+	return MIME_EXT[asset.file.type] ?? TYPE_EXT[asset.type] ?? null;
 }
 
 async function sourceFor(asset: MediaAsset): Promise<HubMediaSource | null> {
@@ -124,13 +135,16 @@ async function sourceFor(asset: MediaAsset): Promise<HubMediaSource | null> {
 	if (music) return { kind: "music", trackId: music[1] };
 	const files = readFiles();
 	if (files[asset.id]) return { kind: "file", url: files[asset.id] };
-	const ext = extensionOf(asset.file);
-	if (!ext || !/^[0-9a-f-]{36}$/.test(asset.id)) return null;
+	const ext = extensionOf(asset);
+	if (!ext || !/^[0-9a-f-]{36}$/.test(asset.id)) {
+		console.warn("Not uploading an editor file the Hub can't store", asset.name);
+		return null;
+	}
 	const pathname = `media/editor-files/${asset.id}.${ext}`;
 	await upload(pathname, asset.file, {
 		access: "private",
 		handleUploadUrl: "/api/blob-upload",
-		contentType: asset.file.type || undefined,
+		contentType: asset.file.type || EXT_MIME[ext] || undefined,
 	});
 	const url = `/${pathname}`;
 	localStorage.setItem(FILES_KEY, JSON.stringify({ ...readFiles(), [asset.id]: url }));
